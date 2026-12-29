@@ -229,6 +229,25 @@ if(NASM_EXECUTABLE)
       ENVIRONMENT "AAR_TEST_WRAPPER=${_wrapper};AARPC_CODE_RWX=1")
   endif()
 
+  # IDETEST.COM (tests/disk/idetest.asm): PIO reads and writes of an IDE disk in a
+  # block store, also cut short by a reset, an error and another command. The
+  # image is checked sector by sector (label "image").
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/IDETEST.COM
+    COMMAND ${NASM_EXECUTABLE} -f bin -o ${CMAKE_BINARY_DIR}/IDETEST.COM
+            ${CMAKE_CURRENT_SOURCE_DIR}/disk/idetest.asm
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/disk/idetest.asm
+    COMMENT "Assembling IDETEST.COM" VERBATIM)
+  add_custom_target(idetest ALL DEPENDS ${CMAKE_BINARY_DIR}/IDETEST.COM)
+  if(TARGET image_loader AND AAR_A32_BUILD AND EXISTS ${AAR_A32_BUILD}/dosbox-x-aar)
+    add_test(NAME image_dosbox_ide_pio
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/disk/run_idetest.py
+              $<TARGET_FILE:image_loader> ${CMAKE_BINARY_DIR}/IDETEST.COM
+              --image ${AAR_A32_BUILD}/dosbox-x-aar)
+    list(JOIN CMAKE_CROSSCOMPILING_EMULATOR " " _wrapper)
+    set_tests_properties(image_dosbox_ide_pio PROPERTIES LABELS "image" TIMEOUT 900
+      ENVIRONMENT "AAR_TEST_WRAPPER=${_wrapper};AARPC_CODE_RWX=1")
+  endif()
+
   # VIDTEST.COM (tests/video/vidtest.asm): the same pattern through the indexed
   # and the 32-bit output must give the same picture (label "video").
   add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/VIDTEST.COM

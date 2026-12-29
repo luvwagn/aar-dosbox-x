@@ -44,7 +44,8 @@ x87 in VFP registers took Quake from 3.2 to 8.4 fps.
 - An image is position independent, so each global costs instructions to reach.
   `AAR_HIDDEN_DECLS` (pc-relative instead of through the GOT) made Doom 4% faster while it counts
   1.2% more instructions.
-- REP INSW/OUTSW (disk PIO) goes to the normal core word by word. Not optimised.
+- REP INSW/OUTSW goes to the normal core word by word: about 1,250 ARM instructions a word. On the data port of an
+  IDE disk the normal core copies up to the end of the page or data block in one go (`StrIdeRun`), about 40 a word.
 - After changes, run `tests/fuzz` in the modes real, pm, pg and pf, and `fpufuzz.py` for the FPU.
 
 ## Time

@@ -1,0 +1,6 @@
+; Measures what DOSBox-X's speed depends on (CPU, memory, runtime calls,
+; display flips) and prints one AARPROBE summary line.
+; In a Shell, go to this drawer first (cd), then:  execute RunProbe
+failat 21
+stack 32768
+aar-run aarprobe

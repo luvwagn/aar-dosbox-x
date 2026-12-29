@@ -1,0 +1,10 @@
+[submodule "upstream/dosbox-x"]
+	path = upstream/dosbox-x
+	url = https://github.com/luvwagn/dosbox-x
+	branch = aar-main-ai
+[submodule "upstream/SDL"]
+	path = upstream/SDL
+	url = https://github.com/libsdl-org/SDL
+[submodule "upstream/aar"]
+	path = upstream/aar
+	url = https://github.com/BlitterStudio/aar

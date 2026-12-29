@@ -1,0 +1,151 @@
+# Getting started
+
+## What you need
+
+- An Amiga with an MNT ZZ9000 and AmigaOS 3.x. Only an Amiga 3000 (Zorro III)
+  has been tried so far.
+- ZZ9000 [firmware](https://github.com/BlitterStudio/zz9000-firmware/releases)
+  and [drivers](https://github.com/BlitterStudio/zz9000-drivers/releases)
+  **v3.0.0-rc3 or later**, both from the same release. Older ones refuse to
+  start DOSBox-X. The driver installer also installs `aar-run` and
+  `aar.library`, which start it.
+- Picasso96 for the display and AHI for sound.
+- For a network in Windows: a TCP/IP stack with `bsdsocket.library`, such as
+  Roadshow.
+
+## Install
+
+1. Download the release archive from this repository's Releases page.
+2. Unpack it to a hard disk partition. This guide uses `Work:DOSBox-X`; any
+   place will do.
+3. Keep the `builtin` drawer beside `dosbox-x-aar`. It holds the programs of the
+   PC's drive Z:.
+
+## First start
+
+In a Shell:
+
+```
+cd Work:DOSBox-X
+execute DOSBox-X
+```
+
+A logo appears, then the DOS prompt `C:\>`. Loading takes some seconds. Drive C:
+is the drawer `c`. Try the speed test, which takes about ten seconds:
+
+```
+aarbench
+```
+
+Type `exit` to leave. Ctrl+C in the Shell that started DOSBox-X also stops it.
+
+## Your own programs
+
+Copy a DOS program into the drawer `c`, for example to `c/GAMES/DOOM`. In
+DOSBox-X:
+
+```
+cd \games\doom
+doom
+```
+
+DOS sees names of up to 8 characters, a dot and 3 more.
+
+A game that uses sound wants a Sound Blaster at address 220, IRQ 7, DMA 1.
+Choose that in the game's setup program.
+
+The mouse belongs to DOSBox-X while it is captured. A click captures it, and
+**Ctrl+F10** captures it or lets it go.
+
+To use another volume as a drive, add the word `ABS` to the `aar-run` line in
+the start script, which allows DOSBox-X to leave its own drawer. Then, at the DOS
+prompt:
+
+```
+mount d DH1:Games
+```
+
+## Settings
+
+`dosbox-x.conf` holds the settings, with a comment on each one that matters for
+speed. The lines under `[autoexec]` run at every start. The options are
+DOSBox-X's own; see the [DOSBox-X wiki](https://dosbox-x.com/wiki).
+
+In the start script, `aar-run` takes these words for itself:
+
+| Word | Meaning |
+|---|---|
+| `AUDIO=AHI` | sound through AHI |
+| `MAXMEM=160` | memory for DOSBox-X in MB. Without it there is too little. 256 for a PC with 64 MB. |
+| `NET` | allows the network |
+| `ABS` | allows paths on other volumes |
+
+Everything else on the line goes to DOSBox-X.
+
+## Disk images
+
+A disk image is fastest on the ZZ9000's SD card, where the card reads it without
+the Amiga. Put it in the folder `AAR/BLOCK` with a name of 8 characters, a dot
+and 3 more. It must be smaller than 2 GiB. Then, in DOSBox-X:
+
+```
+imgmount c BLOCK:DISK.IMG -t hdd
+boot c:
+```
+
+## Windows 98 SE
+
+You need your own Windows 98 SE CD and its product key. Windows is installed on
+a PC, because that is much quicker, and then moved to the SD card:
+
+1. Copy the drawer `win98-pc` to a Windows PC and follow the `README.TXT` in
+   it. The result is `WIN98.IMG`, 1.5 GB.
+2. Copy `WIN98.IMG` to `AAR/BLOCK` on the ZZ9000's SD card, in the PC's card
+   reader.
+3. On the Amiga:
+
+   ```
+   cd Work:DOSBox-X
+   execute Run-win98
+   ```
+
+The desktop is complete after about a minute and a half. Always leave with Start,
+Shut Down. Stopping DOSBox-X while Windows runs can damage the image, so keep a
+spare copy of it.
+
+### Network
+
+`Run-win98` gives Windows a network card and lets it use the Amiga's TCP/IP
+stack. Windows has to be told about the card once:
+
+1. Control Panel, Network, Add, Adapter, Add. Choose **NE2000 Compatible** and
+   press OK.
+2. **Now wait two minutes without touching anything.** Windows works without
+   showing it, and a mouse click in this time can crash its installer.
+3. Select the card, Properties, Resources: interrupt 10, address 300 to 31F.
+4. OK, OK. Files are copied, and Windows restarts.
+
+The address comes by itself (DHCP). Internet Explorer first asks about a modem;
+in Internet Options, Connections, Setup, choose the connection through a local
+area network.
+
+## If something goes wrong
+
+**`aar-run` prints an error and nothing starts.** Check that firmware and
+drivers are v3.0.0-rc3 or later and from the same release. To see DOSBox-X's own
+messages, take `-nolog` out of the start script.
+
+**`aar-run` asks for a larger stack.** Start it with the supplied script, or type
+`stack 32768` first.
+
+**A program stops where it works on a real PC.** For speed, the settings leave
+out the check of segment limits. Set `segment limits=true` under `[cpu]` in the
+`.conf` file and try again. The default is about 7% faster in Doom.
+
+**Windows crashes.** Set `core=normal` under `[cpu]` in `win98a.conf`. That is
+slow, but if the crash is gone, the recompiler is at fault: please report it.
+
+**The mouse pointer in Windows does not move.** Press Ctrl+F10.
+
+**Slow.** Add `-aarprof` to the end of the `aar-run` line. When DOSBox-X ends it
+writes `aarprof.txt`, which shows where the time went.

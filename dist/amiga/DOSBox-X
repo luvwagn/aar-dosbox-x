@@ -1,0 +1,10 @@
+; Starts DOSBox-X on the ZZ9000's ARM side.
+; Needs ZZ9000 firmware and drivers v3.0.0-rc3 or later (AAR API 0.7);
+; v3.0.0-rc2 refuses the image.
+; In a Shell, go to this drawer first (cd), then:  execute DOSBox-X
+; -nolog keeps DOSBox-X's log off the Shell (printing it there is slow); take
+; it out to see the log. Add -aarprof at the end of the aar-run line to write aarprof.txt (where the
+; time went) when DOSBox-X quits.
+failat 21
+stack 32768
+aar-run dosbox-x-aar AUDIO=AHI MAXMEM=160 -nolog

@@ -1,0 +1,641 @@
+/*
+ * Window framebuffer on an AAR display.
+ *
+ * SDL keeps the framebuffer pointer for the life of the window surface,
+ * but an AAR display swaps its front and back buffers on every flip. So
+ * SDL draws into a private shadow buffer, and each update copies the
+ * changed rectangles into the AAR back buffer, flips, and refreshes the
+ * buffer pointers. The back buffer is one frame older than the front, so
+ * the rectangles of the previous update are copied as well.
+ *
+ * Flips are queued with aar_display_flip_async when the display grants
+ * AAR_DISPCAP_ASYNC, so an update never waits for scanout: a waiting flip
+ * on the ZZ9000 costs a whole frame (about 16 ms), which DOSBox-X's
+ * cycles=max counts as CPU time. While a flip is still pending, an update
+ * only marks the shadow dirty; AARSDL_PumpDisplay (called from event
+ * pumping and SDL_Delay) presents the newest frame once the flip is done.
+ * AARSDL_DISPLAY=sync forces waiting flips, =latest opens in latest mode.
+ */
+#include "SDL_internal.h"
+#include <stdio.h>
+
+#ifdef SDL_VIDEO_DRIVER_DUMMY
+
+#include "video/SDL_sysvideo.h"
+#include "events/SDL_keyboard_c.h"
+#include "events/SDL_mouse_c.h"
+#include "SDL_aarvideo.h"
+#include "SDL_aartrace.h"
+
+static void close_display(void)
+{
+    if (AAR_display.open) {
+        const Uint64 t0 = aar_time_us();
+        aar_display_close(AAR_display.surface.id);
+        AAR_display.close_us += aar_time_us() - t0;
+        AAR_display.open = SDL_FALSE;
+    }
+    SDL_free(AAR_display.shadow);
+    AAR_display.shadow = NULL;
+    AAR_display.window = NULL;
+    AAR_display.prev_count = -1;
+}
+
+/* SDL pixel format for the memory layout the AAR display granted. */
+static Uint32 format_for_layout(uint32_t layout, SDL_bool *swap16)
+{
+    *swap16 = SDL_FALSE;
+    switch (layout) {
+    case AAR_LAYOUT_CLUT8:
+        return SDL_PIXELFORMAT_INDEX8;
+    case AAR_LAYOUT_BGRA8888:
+        return SDL_PIXELFORMAT_ARGB8888; /* bytes B,G,R,A = 0xAARRGGBB little-endian */
+    case AAR_LAYOUT_RGBA8888:
+        return SDL_PIXELFORMAT_ABGR8888;
+    case AAR_LAYOUT_RGB565_LE:
+        return SDL_PIXELFORMAT_RGB565;
+    case AAR_LAYOUT_BGR565_LE:
+        return SDL_PIXELFORMAT_BGR565;
+    case AAR_LAYOUT_RGB565_BE:
+        *swap16 = SDL_TRUE;
+        return SDL_PIXELFORMAT_RGB565;
+    case AAR_LAYOUT_BGR565_BE:
+        *swap16 = SDL_TRUE;
+        return SDL_PIXELFORMAT_BGR565;
+    default:
+        return SDL_PIXELFORMAT_UNKNOWN;
+    }
+}
+
+int AARSDL_SetWindowFramebufferFormat(SDL_Window *window, Uint32 format)
+{
+    if (format != 0 && format != SDL_PIXELFORMAT_INDEX8) {
+        return SDL_SetError("AAR: framebuffer format %s not offered", SDL_GetPixelFormatName(format));
+    }
+    if (format != AAR_display.want_format) {
+        AAR_display.want_format = format;
+        if (window) {
+            window->surface_valid = SDL_FALSE;  /* the next SDL_GetWindowSurface makes a new one */
+        }
+    }
+    return 0;
+}
+
+/* Opens the display for an INDEX8 framebuffer: CLUT8 when granted. */
+static int open_indexed(int w, int h, uint32_t flags, aar_surface *surface)
+{
+    int rc = aar_display_open((uint32_t)w, (uint32_t)h, AAR_FMT_CLUT8,
+                              flags | AAR_DISPLAY_PALETTE_SYNC, surface);
+    if (rc == AAR_OK) {
+        AAR_display.clut = SDL_TRUE;
+        return AAR_OK;
+    }
+    AARSDL_TRACE("CLUT8 display refused (%d), expanding to 32-bit\n", rc);
+    AAR_display.clut = SDL_FALSE;
+    SDL_zero(*surface);
+    return aar_display_open((uint32_t)w, (uint32_t)h, AAR_FMT_BGRA8888, flags, surface);
+}
+
+/* The size of the CLUT8 display an INDEX8 framebuffer opens: at least
+ * AARSDL_CANVAS (default 800x600, which holds VGA text, 640x400 and 640x480),
+ * so that DOS mode changes up to that size keep the same screen: closing and
+ * opening a screen on the Amiga takes 0.3 to 0.9 s and flashes the display.
+ * 800x600 is a mode that Picasso96 has. For 720x480 it opens the 800x600 one
+ * too, and then the lines below the surface belong to nobody: they show what
+ * was in the card's memory before, as the client clears neither buffer.
+ * AARSDL_CANVAS=0 opens each display at the framebuffer's own size. */
+static void canvas_size(int w, int h, int *cw, int *ch)
+{
+    const char *env = SDL_getenv("AARSDL_CANVAS");
+    int dw = 800, dh = 600;
+
+    if (env) {
+        if (SDL_strcmp(env, "0") == 0) {
+            dw = dh = 0;
+        } else if (SDL_sscanf(env, "%dx%d", &dw, &dh) != 2) {
+            dw = 800;
+            dh = 600;
+        }
+    }
+    *cw = w > dw ? w : dw;
+    *ch = h > dh ? h : dh;
+}
+
+/* A new INDEX8 framebuffer that fits the open CLUT8 display keeps it: the
+ * shadow is replaced and centred, and the next two presents clear the whole
+ * display (both buffers) around it. */
+static SDL_bool reuse_canvas(SDL_Window *window, int w, int h)
+{
+    void *shadow;
+    int pitch;
+
+    if (AAR_display.want_format != SDL_PIXELFORMAT_INDEX8 || !AAR_display.open ||
+        !AAR_display.indexed || !AAR_display.clut || SDL_getenv("AARSDL_SCALE") ||
+        w > (int)AAR_display.surface.width || h > (int)AAR_display.surface.height) {
+        return SDL_FALSE;
+    }
+    pitch = (w + 15) & ~15;
+    shadow = SDL_calloc(1, (size_t)pitch * (size_t)h);
+    if (!shadow) {
+        return SDL_FALSE;
+    }
+    SDL_free(AAR_display.shadow);
+    AAR_display.shadow = shadow;
+    AAR_display.window = window;
+    AAR_display.width = w;
+    AAR_display.height = h;
+    AAR_display.pitch = pitch;
+    AAR_display.ox = ((int)AAR_display.surface.width - w) / 2;
+    AAR_display.oy = ((int)AAR_display.surface.height - h) / 2;
+    AAR_display.prev_count = -1;
+    AAR_display.clear_frames = 2;
+    AAR_display.dirty = SDL_FALSE;
+    AAR_display.palette_version = 0;  /* a new surface has a new palette */
+    AAR_display.reuses++;
+    AARSDL_TRACE("display %ux%u kept for a %dx%d framebuffer\n",
+                 (unsigned)AAR_display.surface.width, (unsigned)AAR_display.surface.height, w, h);
+    return SDL_TRUE;
+}
+
+int AAR_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format, void **pixels, int *pitch)
+{
+    int w, h, rc;
+    Uint64 open_t0;
+    /* No AAR_DISPLAY_SCALE unless asked for: on the Amiga a scaled display is
+     * drawn by aar-run on the 68k, every frame, through WritePixelArray, which
+     * made DOSBox-X's frames paint visibly line by line. Unscaled, aar-run opens
+     * a screen of the surface's own size, the ARM draws into its bitmap on the
+     * card and a flip swaps the buffers. AARSDL_SCALE=1 asks for scaling. */
+    uint32_t flags = AAR_DISPLAY_VSYNC;
+    const char *mode = SDL_getenv("AARSDL_DISPLAY");
+    aar_surface surface;
+    SDL_bool swap16;
+    Uint32 sdl_format;
+
+    (void)_this;
+    SDL_GetWindowSizeInPixels(window, &w, &h);
+    if (w <= 0 || h <= 0) {
+        return SDL_SetError("AAR: window has no size");
+    }
+    if (reuse_canvas(window, w, h)) {
+        *format = SDL_PIXELFORMAT_INDEX8;
+        *pixels = AAR_display.shadow;
+        *pitch = AAR_display.pitch;
+        return 0;
+    }
+    close_display();
+    AARSDL_TRACE("open display %dx%d\n", w, h);
+
+    if (mode && SDL_strcmp(mode, "latest") == 0) {
+        flags = AAR_DISPLAY_LATEST;
+    }
+    if (SDL_getenv("AARSDL_SCALE")) {
+        flags |= AAR_DISPLAY_SCALE;
+    }
+    SDL_zero(surface);
+    open_t0 = aar_time_us();
+    AAR_display.indexed = AAR_display.want_format == SDL_PIXELFORMAT_INDEX8;
+    AAR_display.clut = SDL_FALSE;
+    if (AAR_display.indexed) {
+        int cw = w, ch = h;
+        if (!(flags & AAR_DISPLAY_SCALE)) {
+            canvas_size(w, h, &cw, &ch);
+        }
+        rc = open_indexed(cw, ch, flags, &surface);
+        if (rc == AAR_OK && !AAR_display.clut && (cw != w || ch != h)) {
+            /* expanded to 32-bit: no canvas, a display of the frame's size */
+            aar_display_close(surface.id);
+            SDL_zero(surface);
+            rc = open_indexed(w, h, flags, &surface);
+        }
+    } else {
+        rc = aar_display_open((uint32_t)w, (uint32_t)h, AAR_FMT_BGRA8888, flags, &surface);
+    }
+    AAR_display.open_us += aar_time_us() - open_t0;
+    AAR_display.opens++;
+    if (rc != AAR_OK) {
+        return SDL_SetError("AAR: aar_display_open(%d x %d) failed: %d", w, h, rc);
+    }
+    sdl_format = format_for_layout(surface.layout, &swap16);
+    if (AAR_display.indexed) {
+        /* The shadow is 8-bit either way; a 32-bit display gets it expanded. */
+        if (!AAR_display.clut && surface.layout != AAR_LAYOUT_BGRA8888) {
+            aar_display_close(surface.id);
+            return SDL_SetError("AAR: no 8-bit or BGRA8888 display for an INDEX8 framebuffer");
+        }
+        sdl_format = SDL_PIXELFORMAT_INDEX8;
+        swap16 = SDL_FALSE;
+    }
+    if (sdl_format == SDL_PIXELFORMAT_UNKNOWN) {
+        aar_display_close(surface.id);
+        return SDL_SetError("AAR: unsupported surface layout %u", (unsigned)surface.layout);
+    }
+
+    /* The buffers hold whatever the card's memory had, and the front one is on
+     * the screen already: clear both before the first frame comes. */
+    if (surface.front) {
+        SDL_memset(surface.front, 0, (size_t)surface.pitch * surface.height);
+    }
+    if (surface.back) {
+        SDL_memset(surface.back, 0, (size_t)surface.pitch * surface.height);
+    }
+
+    AAR_display.surface = surface;
+    AAR_display.open = SDL_TRUE;
+    AAR_display.window = window;
+    AAR_display.width = w;
+    AAR_display.height = h;
+    AAR_display.sdl_format = sdl_format;
+    AAR_display.bytes_per_pixel = SDL_BYTESPERPIXEL(sdl_format);
+    AAR_display.swap16 = swap16;
+    AAR_display.pitch = (w * AAR_display.bytes_per_pixel + 15) & ~15;
+    AAR_display.prev_count = -1;
+    AAR_display.ox = ((int)surface.width - w) / 2;
+    AAR_display.oy = ((int)surface.height - h) / 2;
+    if (AAR_display.ox < 0 || AAR_display.oy < 0) {
+        AAR_display.ox = AAR_display.oy = 0;
+    }
+    AAR_display.clear_frames = (AAR_display.ox || AAR_display.oy) ? 2 : 0;
+    AAR_display.async = (surface.caps & AAR_DISPCAP_ASYNC) != 0 &&
+                        (surface.caps & AAR_DISPCAP_LATEST) == 0 &&
+                        !(mode && SDL_strcmp(mode, "sync") == 0);
+    AAR_display.pending = SDL_FALSE;
+    AAR_display.dirty = SDL_FALSE;
+    AAR_display.palette_version = 0;
+    AARSDL_TRACE("display caps %#x, %s flips\n", (unsigned)surface.caps,
+                 AAR_display.async ? "async" : "waiting");
+    AAR_display.shadow = SDL_calloc(1, (size_t)AAR_display.pitch * (size_t)h);
+    if (!AAR_display.shadow) {
+        close_display();
+        return SDL_OutOfMemory();
+    }
+
+    if (window->title) {
+        aar_display_set_title(surface.id, window->title);
+    }
+    SDL_SetKeyboardFocus(window);
+    SDL_SetMouseFocus(window);
+
+    *format = sdl_format;
+    *pixels = AAR_display.shadow;
+    *pitch = AAR_display.pitch;
+    return 0;
+}
+
+static void copy_rect(const SDL_Rect *r, Uint8 *dst_base)
+{
+    const int bpp = AAR_display.bytes_per_pixel;
+    const Uint8 *src = (const Uint8 *)AAR_display.shadow +
+                       (size_t)r->y * AAR_display.pitch + (size_t)r->x * bpp;
+    Uint8 *dst;
+
+    dst_base += (size_t)AAR_display.oy * AAR_display.surface.pitch +
+                (size_t)AAR_display.ox * (AAR_display.indexed && !AAR_display.clut ? 4u : (size_t)bpp);
+    dst = dst_base + (size_t)r->y * AAR_display.surface.pitch + (size_t)r->x * bpp;
+    const size_t row = (size_t)r->w * bpp;
+    int y;
+
+    if (AAR_display.indexed && !AAR_display.clut) {
+        /* INDEX8 shadow on a BGRA8888 display: expand through the palette. */
+        const Uint8 *s8 = src;
+        dst = dst_base + (size_t)r->y * AAR_display.surface.pitch + (size_t)r->x * 4u;
+        for (y = 0; y < r->h; ++y) {
+            Uint32 *d = (Uint32 *)dst;
+            int x;
+            for (x = 0; x < r->w; ++x) {
+                d[x] = AAR_display.lut[s8[x]];
+            }
+            s8 += AAR_display.pitch;
+            dst += AAR_display.surface.pitch;
+        }
+        return;
+    }
+    for (y = 0; y < r->h; ++y) {
+        if (AAR_display.swap16) {
+            const Uint16 *s = (const Uint16 *)src;
+            Uint16 *d = (Uint16 *)dst;
+            int x;
+            for (x = 0; x < r->w; ++x) {
+                d[x] = SDL_Swap16(s[x]);
+            }
+        } else {
+            SDL_memcpy(dst, src, row);
+        }
+        src += AAR_display.pitch;
+        dst += AAR_display.surface.pitch;
+    }
+}
+
+/* Clip a rectangle to the display; returns SDL_FALSE when nothing is left. */
+static SDL_bool clip_rect(const SDL_Rect *in, SDL_Rect *out)
+{
+    const SDL_Rect all = { 0, 0, AAR_display.width, AAR_display.height };
+    return SDL_IntersectRect(in, &all, out);
+}
+
+/* Is the back buffer ours to draw? Collects a finished async flip. */
+static int flip_done(void)
+{
+    int rc;
+
+    if (!AAR_display.pending) {
+        return 1;
+    }
+    rc = aar_display_flip_idle();
+    if (rc <= 0) {
+        return rc;
+    }
+    AAR_display.pending = SDL_FALSE;
+    rc = aar_display_refresh(&AAR_display.surface);
+    if (rc != AAR_OK) {
+        AARSDL_TRACE("refresh after async flip failed %d\n", rc);
+        return rc;
+    }
+    return 1;
+}
+
+/* Sends the window surface's palette when it changed: to the CLUT8 display,
+ * or into the expansion table for a 32-bit one. Returns SDL_TRUE when the
+ * colors changed and the display is 32-bit (everything must be copied). */
+static SDL_bool sync_palette(void)
+{
+    const SDL_Surface *surf = AAR_display.window ? AAR_display.window->surface : NULL;
+    const SDL_Palette *pal = (surf && surf->format) ? surf->format->palette : NULL;
+    Uint32 rgb[256];
+    int i, n;
+
+    if (!pal || pal->version == AAR_display.palette_version) {
+        return SDL_FALSE;
+    }
+    AAR_display.palette_version = pal->version;
+    n = pal->ncolors < 256 ? pal->ncolors : 256;
+    for (i = 0; i < 256; ++i) {
+        const SDL_Color c = i < n ? pal->colors[i] : (SDL_Color){ 0, 0, 0, 0 };
+        rgb[i] = ((Uint32)c.r << 16) | ((Uint32)c.g << 8) | c.b;
+        AAR_display.lut[i] = 0xFF000000u | rgb[i];  /* BGRA8888 bytes = 0xAARRGGBB */
+    }
+    if (AAR_display.clut) {
+        const Uint64 t0 = aar_time_us();
+        const int rc = aar_display_set_palette(AAR_display.surface.id, 0, 256, rgb);
+        AAR_display.palette_us += aar_time_us() - t0;
+        AAR_display.palette_sets++;
+        if (rc != AAR_OK) {
+            AARSDL_TRACE("set_palette failed %d\n", rc);
+        }
+        return SDL_FALSE;
+    }
+    return SDL_TRUE;
+}
+
+/* Copy the shadow (rects, or all of it when rects is NULL) and flip. */
+static int present(const SDL_Rect *rects, int numrects)
+{
+    Uint8 *dst;
+    int i, rc;
+    SDL_Rect r;
+    const SDL_Rect all = { 0, 0, AAR_display.width, AAR_display.height };
+    SDL_bool whole = SDL_FALSE;
+    Uint64 t_copy, t_flip;
+
+    dst = (Uint8 *)(AAR_display.surface.back ? AAR_display.surface.back : AAR_display.surface.front);
+    if (!dst) {
+        return SDL_SetError("AAR: display has no drawable buffer");
+    }
+    if (AAR_display.indexed && sync_palette()) {
+        rects = NULL;  /* new colors: on a 32-bit display every pixel changes */
+    }
+    if (AAR_display.clear_frames > 0) {
+        /* a smaller frame on a kept display: clear around it in both buffers */
+        SDL_memset(dst, 0, (size_t)AAR_display.surface.pitch * AAR_display.surface.height);
+        AAR_display.clear_frames--;
+        rects = NULL;
+    }
+
+    t_copy = aar_time_us();
+    /* Copy the whole frame when the old buffer contents are unknown, or when
+     * there are too many rectangles to remember for the next update. */
+    if (!rects || AAR_display.prev_count < 0 || numrects <= 0 ||
+        numrects > (int)SDL_arraysize(AAR_display.prev_rects)) {
+        whole = SDL_TRUE;
+    }
+    if (whole) {
+        copy_rect(&all, dst);
+    } else {
+        for (i = 0; i < AAR_display.prev_count; ++i) {
+            copy_rect(&AAR_display.prev_rects[i], dst);
+        }
+        for (i = 0; i < numrects; ++i) {
+            if (clip_rect(&rects[i], &r)) {
+                copy_rect(&r, dst);
+            }
+        }
+    }
+
+    /* Remember this update's rectangles for the next one. */
+    if (whole || !AAR_display.surface.back) {
+        AAR_display.prev_count = AAR_display.surface.back ? 1 : 0;
+        AAR_display.prev_rects[0] = all;
+    } else {
+        AAR_display.prev_count = 0;
+        for (i = 0; i < numrects; ++i) {
+            if (clip_rect(&rects[i], &r)) {
+                AAR_display.prev_rects[AAR_display.prev_count++] = r;
+            }
+        }
+    }
+
+    AAR_display.dirty = SDL_FALSE;
+    ++AAR_display.presented;
+    t_flip = aar_time_us();
+    AAR_display.copy_us += t_flip - t_copy;
+    if (AAR_display.async) {
+        rc = aar_display_flip_async(AAR_display.surface.id);
+        AAR_display.flip_us += aar_time_us() - t_flip;
+        if (rc == AAR_OK) {
+            AAR_display.pending = SDL_TRUE;
+            return 0;
+        }
+        /* Not served after all: wait from now on. */
+        AARSDL_TRACE("update: async flip failed %d, waiting from now on\n", rc);
+        AAR_display.async = SDL_FALSE;
+    }
+    rc = aar_display_flip(AAR_display.surface.id);
+    if (rc != AAR_OK) {
+        AARSDL_TRACE("update: flip failed %d\n", rc);
+        return SDL_SetError("AAR: aar_display_flip failed: %d", rc);
+    }
+    rc = aar_display_refresh(&AAR_display.surface);
+    if (rc != AAR_OK) {
+        return SDL_SetError("AAR: aar_display_refresh failed: %d", rc);
+    }
+    return 0;
+}
+
+/* AARSDL_DUMP=<file> (or a file "aarsdl-dump" in the current directory, which
+ * selects "aarsdl-frame.bin"): every frame the application hands over is also written
+ * to that file, replacing the one before: "AARSDL <width> <height> <bytes per
+ * pixel>\n", 256 palette entries (r, g, b, a) and the pixels, row after row.
+ * For tests that compare pictures; it is what the application drew, whether or
+ * not the display got round to showing it. */
+static void write_frame(SDL_Window *window, const char *path);
+
+static void dump_frame(SDL_Window *window)
+{
+    static const char *path;
+    static int looked;
+    FILE *f;
+
+    if (!looked) {
+        path = SDL_getenv("AARSDL_DUMP");
+        if (!path && (f = fopen("aarsdl-dump", "rb")) != NULL) {
+            /* where the environment does not reach the application: a file
+             * of this name in the current directory asks for the same */
+            fclose(f);
+            path = "aarsdl-frame.bin";
+        }
+        looked = 1;
+    }
+    if (path) {
+        write_frame(window, path);
+    }
+}
+
+void AARSDL_SaveFrame(const char *path)
+{
+    if (AAR_display.open && AAR_display.window) {
+        write_frame(AAR_display.window, path);
+    }
+}
+
+static void write_frame(SDL_Window *window, const char *path)
+{
+    const SDL_Surface *surf = window->surface;
+    Uint8 pal[1024];
+    FILE *f;
+    int y, i;
+
+    if (!surf || !surf->pixels || !(f = fopen(path, "wb"))) {
+        return;
+    }
+    SDL_memset(pal, 0, sizeof pal);
+    if (surf->format->palette) {
+        for (i = 0; i < surf->format->palette->ncolors && i < 256; i++) {
+            pal[4 * i] = surf->format->palette->colors[i].r;
+            pal[4 * i + 1] = surf->format->palette->colors[i].g;
+            pal[4 * i + 2] = surf->format->palette->colors[i].b;
+            pal[4 * i + 3] = 255;
+        }
+    }
+    fprintf(f, "AARSDL %d %d %d\n", surf->w, surf->h, surf->format->BytesPerPixel);
+    fwrite(pal, 1, sizeof pal, f);
+    for (y = 0; y < surf->h; y++) {
+        fwrite((const Uint8 *)surf->pixels + (size_t)y * (size_t)surf->pitch, 1,
+               (size_t)surf->w * surf->format->BytesPerPixel, f);
+    }
+    fclose(f);
+}
+
+int AAR_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect *rects, int numrects)
+{
+    int rc;
+
+    (void)_this;
+    AARSDL_TRACE("update: %d rects, first %d,%d %dx%d\n", numrects,
+                 numrects ? rects[0].x : -1, numrects ? rects[0].y : -1,
+                 numrects ? rects[0].w : -1, numrects ? rects[0].h : -1);
+    if (!AAR_display.open || AAR_display.window != window) {
+        AARSDL_TRACE("update: no framebuffer for window %p (open %d, ours %p)\n",
+                     (void *)window, AAR_display.open, (void *)AAR_display.window);
+        return SDL_SetError("AAR: no framebuffer for this window");
+    }
+
+    dump_frame(window);
+    rc = flip_done();
+    if (rc < 0) {
+        return SDL_SetError("AAR: flip state failed: %d", rc);
+    }
+    if (rc == 0) {
+        /* The last frame is still on its way: show this one when it is done.
+         * Its rectangles are lost, so that later present copies everything. */
+        if (AAR_display.dirty) {
+            ++AAR_display.dropped;
+        }
+        AAR_display.dirty = SDL_TRUE;
+        AAR_display.prev_count = -1;
+        return 0;
+    }
+    return present(AAR_display.dirty ? NULL : rects, numrects);
+}
+
+void AARSDL_PumpDisplay(void)
+{
+    if (AAR_display.open && AAR_display.dirty && flip_done() == 1) {
+        (void)present(NULL, 0);
+    }
+}
+
+void AARSDL_FlushDisplay(void)
+{
+    while (AAR_display.open) {
+        const int rc = flip_done();
+        if (rc < 0) {
+            return;
+        }
+        if (rc == 0) {
+            aar_yield();
+            continue;
+        }
+        if (!AAR_display.dirty || present(NULL, 0) < 0) {
+            return;
+        }
+    }
+}
+
+void AARSDL_GetDisplayOpenStats(Uint32 *opens, Uint32 *reuses, Uint64 *open_us, Uint64 *close_us)
+{
+    if (opens) {
+        *opens = AAR_display.opens;
+    }
+    if (reuses) {
+        *reuses = AAR_display.reuses;
+    }
+    if (open_us) {
+        *open_us = AAR_display.open_us;
+    }
+    if (close_us) {
+        *close_us = AAR_display.close_us;
+    }
+}
+
+void AARSDL_GetPresentStats(Uint64 *copy_us, Uint64 *flip_us, Uint64 *palette_us, Uint32 *palette_sets)
+{
+    *copy_us = AAR_display.copy_us;
+    *flip_us = AAR_display.flip_us;
+    *palette_us = AAR_display.palette_us;
+    *palette_sets = AAR_display.palette_sets;
+}
+
+void AARSDL_GetDisplayStats(Uint32 *presented, Uint32 *dropped)
+{
+    if (presented) {
+        *presented = AAR_display.presented;
+    }
+    if (dropped) {
+        *dropped = AAR_display.dropped;
+    }
+}
+
+void AAR_DestroyWindowFramebuffer(_THIS, SDL_Window *window)
+{
+    (void)_this;
+    if (AAR_display.window == window) {
+        close_display();
+    }
+}
+
+const aar_surface *AARSDL_GetSurface(void)
+{
+    return AAR_display.open ? &AAR_display.surface : NULL;
+}
+
+#endif /* SDL_VIDEO_DRIVER_DUMMY */

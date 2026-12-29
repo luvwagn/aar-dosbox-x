@@ -110,6 +110,10 @@ def main():
         for name, src in FILES.items():
             z.write(os.path.join(ROOT, src), f"{top}/{name}")
         z.write(os.path.join(a.dosbox_x, "vs/libpng/LICENSE"), f"{top}/licences/libpng.txt")
+        z.write(os.path.join(a.dosbox_x, "vs/zlib/LICENSE"), f"{top}/licences/zlib.txt")
+        texts = os.path.join(ROOT, "docs", "licences")
+        for name in sorted(os.listdir(texts)):
+            z.write(os.path.join(texts, name), f"{top}/licences/{name}")
         z.write(os.path.join(a.build, "AARBENCH.COM"), f"{top}/c/AARBENCH.COM")
         z.writestr(f"{top}/SOURCE.txt", "\n".join(source) + "\n")
     print(f"{path}: {os.path.getsize(path)} bytes")

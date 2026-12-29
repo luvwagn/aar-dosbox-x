@@ -11,8 +11,11 @@ later (see `LICENSE`). It contains these parts:
 | libslirp 4.7.0 | `third_party/libslirp` | BSD 3-clause (`COPYRIGHT` there) |
 | libpng, zlib | `vs/` in DOSBox-X | libpng and zlib licences |
 | PhysicsFS, with an AAR layer in `platform/dosbox-x` | `src/libs/physfs` in DOSBox-X | zlib |
-| Opus, Ogg, Speex DSP | `src/libs/decoders/internal` in DOSBox-X | BSD |
+| Opus, opusfile, Ogg, Speex DSP | `src/libs/decoders/internal` in DOSBox-X | BSD |
 | newlib and the GCC runtime libraries | linked into the Amiga image | newlib's BSD-style licences; GPL-3.0 with the GCC Runtime Library Exception |
+
+The release archive has their texts in `licences`. Those that are not in the source
+trees are in [licences/](licences).
 
 `tests/bench/aarbench.asm` and `tests/hw/aarprobe.c` are under the MIT licence.
 

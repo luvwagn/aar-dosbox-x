@@ -9,9 +9,6 @@
 - [ ] The repository holds no private notes: paths, machine or share names.
 - [ ] The release archive was unpacked to a new drawer on the Amiga and started
       by following `docs/getting-started.md` word for word.
-- [ ] The licence texts of newlib, the GCC runtime, Opus, Ogg and Speex DSP are in
-      the archive's `licences` drawer too. `tools/make_release.py` packs only
-      those of libslirp, SDL, AAR and libpng so far.
 - [ ] README and this folder name the right firmware version and measurements.
 
 ## Each release

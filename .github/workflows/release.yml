@@ -1,0 +1,74 @@
+name: Draft release
+
+# By hand (Actions > Draft release > Run workflow) with the tag, e.g. v0.1:
+# builds, tests and packs main, then makes a draft release with the archive and
+# docs/release-notes/<version>.md. Publishing the draft (Releases) makes the tag.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release's tag (v and the version, e.g. v0.1)"
+        required: true
+      prerelease:
+        description: "Pre-release (the repository's front page does not show those)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tag and notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::The tag must be v and the version, e.g. v0.1 (not $TAG)"
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
+            echo "::error::$TAG exists already"
+            exit 1
+          fi
+          if [ ! -f "docs/release-notes/${TAG#v}.md" ]; then
+            echo "::error::docs/release-notes/${TAG#v}.md is missing"
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+
+  release:
+    name: Draft release
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # makes the draft
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dosbox-x-aar-${{ needs.check.outputs.version }}
+          path: out
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: ${{ inputs.prerelease }}
+          tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: DOSBox-X ${{ needs.check.outputs.version }} for AAR
+          body_path: docs/release-notes/${{ needs.check.outputs.version }}.md
+          files: out/*.lha
+          fail_on_unmatched_files: true

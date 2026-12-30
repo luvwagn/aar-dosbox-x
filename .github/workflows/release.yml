@@ -68,7 +68,7 @@ jobs:
           prerelease: ${{ inputs.prerelease }}
           tag_name: ${{ inputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: DOSBox-X for AAR ${{ needs.check.outputs.version }}
+          name: DOSBox-X ${{ needs.check.outputs.version }} for AAR
           body_path: docs/release-notes/${{ needs.check.outputs.version }}.md
           files: out/*.lha
           fail_on_unmatched_files: true

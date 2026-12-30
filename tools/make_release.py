@@ -111,7 +111,7 @@ def main():
         sys.exit(f"{image} is not a 32-bit ARM image")
 
     source = [
-        f"DOSBox-X for AAR {a.version} was built from:",
+        f"DOSBox-X {a.version} for AAR was built from:",
         "",
         f"  https://github.com/luvwagn/aar-dosbox-x   {git(ROOT, 'rev-parse', 'HEAD')}",
         f"  https://github.com/luvwagn/dosbox-x       {pins['upstream/dosbox-x']}",

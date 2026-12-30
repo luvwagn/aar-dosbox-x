@@ -22,7 +22,7 @@ These say how much work the emulator saves, not what an Amiga reaches: they cont
 not made with the recompiler. On the ZZ9000 of an Amiga 3000 the SD card read 2.8 MB/s (4 MB in a
 row, `tests/bench/dskspd.asm`), so sequential reads can hardly go beyond that. The
 Disk test scored 6 / 4 / 3 / 2 there with word by word PIO, and 17 / 8 / 17 / 7 with the PIO improvements
-(one run each). The mouse pointer was choppy during the test both times.
+(one run each).
 
 ## How to turn it on
 
@@ -56,7 +56,7 @@ again with PIO (seen up to the desktop).
       from a fresh image several times, with and without `pci bus master`, and find out.
 - [ ] Test with the recompiler (`core=dynamic`). DMA writes into memory that may hold translated code;
       `MEM_CodeWritten` is called for that, but no test covers it here.
-- [ ] Measure on the Amiga: CrystalMark, the time to the desktop, and whether the mouse moves better during disk access.
+- [ ] Measure on the Amiga: CrystalMark and the time to the desktop.
 - [ ] Sound: a 64 KB read of the SD card blocks for about 20 ms. Does the startup sound stay clean?
 - [ ] An automatic test for bus master reads and writes, next to `tests/disk/idetest.asm`.
 - [ ] CD-ROM: the same controller serves the secondary channel. Not tried.

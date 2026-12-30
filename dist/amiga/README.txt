@@ -3,16 +3,23 @@ DOSBox-X for AAR
 A PC emulator (DOS, Windows 3.x and 9x) that runs on the ARM processor of a
 ZZ9000 card in your Amiga.   https://github.com/luvwagn/aar-dosbox-x
 
+The full guide, from installation to Windows 98, is Getting-started.guide
+(open it with MultiView). Its newest version is at
+https://github.com/luvwagn/aar-dosbox-x/blob/main/docs/getting-started.md
+
 You need
   - an Amiga with an MNT ZZ9000 and AmigaOS 3.x
   - ZZ9000 firmware and drivers v3.0.0-rc3 or later, both from the same
-    release. The driver installer also installs aar-run and aar.library.
-  - Picasso96 for the display, AHI for sound
+    release. Their installer also puts aar-run in C: and aar.library in
+    LIBS:. DOSBox-X needs both; they are not in this archive.
+  - mmu.library 41 or later (MMULib on Aminet)
+  - PrismRTG or Picasso96 for the display, AHI for sound
   - for a network in Windows: a TCP/IP stack with bsdsocket.library
 
 Start
-  Unpack with LhA; it makes the drawer DOSBox-X. In a Shell:
+  Unpack with LhA; it makes the drawer DOSBox-X:
     lha x dosbox-x-aar-<version>.lha Work:
+  Then open the drawer and double-click DOSBox-X. Or in a Shell:
     cd Work:DOSBox-X
     execute DOSBox-X
   Keep "builtin" beside dosbox-x-aar: it holds the programs of drive Z:.
@@ -47,5 +54,5 @@ Other drives
 Speed test
   aarbench                   at the C: prompt, about 10 seconds
 
-Licences: see LICENSE and THIRD-PARTY.md. The source code of this build is
+Licences: see LICENSE and THIRD-PARTY.txt. The source code of this build is
 named in SOURCE.txt. There is no warranty.

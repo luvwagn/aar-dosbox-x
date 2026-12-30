@@ -33,7 +33,8 @@ Measured on an Amiga 3000 with a ZZ9000 on 28 and 29 December 2026:
 You need an Amiga with a ZZ9000, AmigaOS 3.x, PrismRTG or Picasso96, AHI, and ZZ9000
 firmware and drivers v3.0.0-rc3 or later. Then follow
 **[docs/getting-started.md](docs/getting-started.md)**, which goes from
-installation to Windows 98.
+installation to Windows 98. It also lists the public benchmarks used here, Doom
+among them, with links and the results to expect.
 
 No games, Windows files or ROMs are included.
 

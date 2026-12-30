@@ -7,8 +7,10 @@
 - ZZ9000 [firmware](https://github.com/BlitterStudio/zz9000-firmware/releases)
   and [drivers](https://github.com/BlitterStudio/zz9000-drivers/releases)
   **v3.0.0-rc3 or later**, both from the same release. Older ones refuse to
-  start DOSBox-X. The driver installer also installs `aar-run` and
-  `aar.library`, which start it.
+  start DOSBox-X. The driver installer also puts `aar-run` in `C:` and
+  `aar.library` in `LIBS:`. They start DOSBox-X and are not in its archive.
+- `mmu.library` 41 or later in `LIBS:`, which `aar.library` needs. It is in
+  [MMULib](https://aminet.net/package/util/libs/MMULib) on Aminet.
 - PrismRTG or Picasso96 for the display and AHI for sound.
 - LhA, to unpack the archive.
 - For a network in Windows: a TCP/IP stack with `bsdsocket.library`, such as
@@ -29,7 +31,7 @@
 
 ## First start
 
-In a Shell:
+On Workbench, open the drawer and double-click `DOSBox-X`. Or in a Shell:
 
 ```
 cd Work:DOSBox-X
@@ -70,6 +72,64 @@ prompt:
 ```
 mount d DH1:Games
 ```
+
+## Things to try
+
+These are the public programs this port was tested and tuned with. None of them
+is in the release archive; download them from their own pages. The numbers are
+from an Amiga 3000 with a ZZ9000.
+
+### AARBENCH
+
+Already on drive C:. Type `aarbench`. The first line, integer speed, was about
+115 to 130 MIPS here.
+
+### Doom and Quake: the DOS Benchmark Pack
+
+The [DOS Benchmark Pack](https://philscomputerlab.com/dos-benchmark-pack.html)
+from PhilsComputerLab has the shareware Doom, a Quake demo and a dozen older
+benchmarks in one ZIP file, so it is the quickest start. Unpack it, on the Amiga
+or on a PC, so that its `DOSBENCH.BAT` ends up as
+`Work:DOSBox-X/c/DOSBENCH/DOSBENCH.BAT`.
+
+Doom's timed demo, which takes about two minutes:
+
+```
+cd \dosbench\marks\dooms
+doom -config max.cfg -timedemo demo3
+```
+
+At the end Doom prints a number of "realtics". 74690 divided by it is the frame
+rate: 2650 to 2700 realtics, 28 fps, is normal here. `max.cfg` has the sound off.
+To play Doom with sound, run `setup` in the same directory, choose Sound Blaster
+for music and effects (address 220, IRQ 7, DMA 1), and start `doom`.
+
+Quake's timed demo:
+
+```
+cd \dosbench\marks\quakes
+quake +timedemo demo1 -nosound -nocdaudio
+```
+
+The result appears in Quake's console at the end. The first part of the demo runs
+at 8 to 9 fps here, so give it a few minutes.
+
+`DOSBENCH.BAT` has a menu with all of them. Only Doom and Quake were used for
+this port, so the others are untested.
+
+### CrystalMark Retro, in Windows 98
+
+[CrystalMark Retro](https://crystalmark.info/en/download/) measures processor,
+disk and graphics under Windows. Take the "ZIP (9x)" download. To get it into
+Windows, unpack it on a PC and make a CD image (ISO, with Joliet names) of the
+folder, for example `cmretro.iso`. Put that in `Work:DOSBox-X`, and add this line
+to `win98a.conf`, directly before the `boot` line:
+
+```
+imgmount d cmretro.iso -t iso -ide 2m
+```
+
+Windows then shows the CD as drive D:. Copy the folder to C: and start it there.
 
 ## Settings
 
@@ -115,6 +175,8 @@ a PC, because that is much quicker, and then moved to the SD card:
    execute Run-win98
    ```
 
+   Or double-click `Run-win98` on Workbench.
+
 The desktop is complete after about a minute and a half. Always leave with Start,
 Shut Down. Stopping DOSBox-X while Windows runs can damage the image, so keep a
 spare copy of it.
@@ -141,8 +203,12 @@ area network.
 drivers are v3.0.0-rc3 or later and from the same release. To see DOSBox-X's own
 messages, take `-nolog` out of the start script.
 
+**`aar-run`: unknown command.** It is not in `C:`. Run the ZZ9000 driver installer
+again and let it install `aar.library` and `aar-run`.
+
 **`aar-run` asks for a larger stack.** Start it with the supplied script, or type
-`stack 32768` first.
+`stack 32768` first. An icon of your own for a script needs `C:IconX` as its
+default tool and a stack of 32768.
 
 **A program stops where it works on a real PC.** For speed, the settings leave
 out the check of segment limits. Set `segment limits=true` under `[cpu]` in the

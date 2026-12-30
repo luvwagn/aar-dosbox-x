@@ -30,4 +30,5 @@
 4. Tag the commit in both repositories and attach the archive to the release.
 
 Never add: Windows files or disk images with Windows, games, ROMs, benchmark
-programs by others (CrystalMark), or `DOS4GW.EXE`.
+programs by others (CrystalMark), or the built-in DOS programs in `LEFT_OUT` in
+`tools/make_release.py` (see [third-party.md](third-party.md)).

@@ -15,18 +15,42 @@ to check (docs/releasing.md).
 """
 import argparse
 import os
+import posixpath
 import re
 import subprocess
 import sys
 
+import amiga_docs
 import lha
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Built-in DOS programs that may not be passed on: Tenberry's DOS/4GW is
-# proprietary. DOSBox-X leaves a missing one off drive Z:, and DOS32A, which
-# is free, stays there.
-LEFT_OUT = {"DOS4GW.EXE"}
+# Built-in DOS programs that stay out of the archive. DOSBox-X leaves a missing
+# one off drive Z:.
+LEFT_OUT = {
+    "DOS4GW.EXE",    # proprietary (Tenberry); DOS32A, which is free, stays
+    "MPXPLAY.EXE",   # no permission to pass it on found
+    "EVAL.EXE",      # the same
+    "CDPLAY.EXE",    # SJGPLAY renamed: only unchanged, and not commercially
+    "SJGPLAY.ZIP",
+}
+
+# Markdown documents, converted for the Amiga: archive path, format, source
+DOCS = [
+    ("Getting-started.guide", "guide", "docs/getting-started.md"),
+    ("THIRD-PARTY.txt", "text", "docs/third-party.md"),
+]
+
+# Workbench icons (tools/mkicon.py): archive path: file in dist/amiga/icons.
+# "../" is beside the drawer, for the drawer's own icon.
+ICONS = {
+    "../DOSBox-X.info": "drawer.info",
+    "c.info": "c.info",
+    "DOSBox-X.info": "DOSBox-X.info",
+    "Run-win98.info": "Run-win98.info",
+    "Getting-started.guide.info": "Getting-started.guide.info",
+    "README.txt.info": "README.txt.info",
+}
 
 # archive path: path in this repository
 FILES = {
@@ -42,7 +66,6 @@ FILES = {
     "win98-pc/win98.conf": "dist/win98/win98.conf",
     "win98-pc/dos/INSTALL.BAT": "dist/win98/dos/INSTALL.BAT",
     "LICENSE": "LICENSE",
-    "THIRD-PARTY.md": "docs/third-party.md",
     "licences/libslirp.txt": "third_party/libslirp/COPYRIGHT",
     "licences/SDL.txt": "upstream/SDL/LICENSE.txt",
     "licences/AAR.txt": "upstream/aar/LICENSE",
@@ -115,6 +138,11 @@ def main():
             add(f"builtin/{name}", os.path.join(builtin, name))
     for name, src in FILES.items():
         add(name, os.path.join(ROOT, src))
+    for name, src in ICONS.items():
+        add(name, os.path.join(ROOT, "dist", "amiga", "icons", src))
+    for name, kind, src in DOCS:
+        with open(os.path.join(ROOT, src), encoding="utf-8") as f:
+            members[name] = amiga_docs.convert(kind, f.read(), name)
     for lib in ("libpng", "zlib"):
         add(f"licences/{lib}.txt", os.path.join(a.dosbox_x, "vs", lib, "LICENSE"))
     texts = os.path.join(ROOT, "docs", "licences")
@@ -124,7 +152,7 @@ def main():
     members["SOURCE.txt"] = ("\n".join(source) + "\n").encode()
     # All files get the date of the commit, so the same input gives the same archive.
     date = int(git(ROOT, "log", "-1", "--format=%ct"))
-    lha.write(path, [(f"{top}/{name}", data, date) for name, data in members.items()])
+    lha.write(path, [(posixpath.normpath(f"{top}/{name}"), data, date) for name, data in members.items()])
     print(f"{path}: {os.path.getsize(path)} bytes")
     return 0
 

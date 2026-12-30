@@ -11,8 +11,8 @@
  *     IMGMOUNT C BLOCK:FD14FULL.IMG
  *     BOOT BLOCK:WIN98.IMG
  *
- * with no change to DOSBox-X. Every other path goes to the AAR file calls as
- * before. "BLOCK:" is written like an AmigaDOS device; AAR refuses paths
+ * with no change to DOSBox-X. Every other path goes to the AAR file calls,
+ * through the cache in filecache.c. "BLOCK:" is written like an AmigaDOS device; AAR refuses paths
  * with a colon unless the launcher allows them, so it names nothing else.
  *
  * How: the link wraps the C library's system calls (-Wl,--wrap=_open and the
@@ -55,6 +55,7 @@
 
 #include "amigapath.h"
 #include "aar_prof.h"
+#include "filecache.h"
 
 #define BLOCKFS_PREFIX "BLOCK:"
 #define BLOCKFS_PREFIX_LEN 6
@@ -65,11 +66,6 @@
 #define READ_AHEAD 65536u
 
 int __real__open(const char *path, int flags, ...);
-int __real__close(int fd);
-ssize_t __real__read(int fd, void *buf, size_t count);
-ssize_t __real__write(int fd, const void *buf, size_t count);
-off_t __real__lseek(int fd, off_t offset, int whence);
-int __real__fstat(int fd, struct stat *st);
 int __real__stat(const char *path, struct stat *st);
 int __real__isatty(int fd);
 
@@ -189,9 +185,16 @@ int __wrap__open(const char *path, int flags, ...)
             return -1;
         }
         {
-            const uint64_t t = aarprof_begin();
-            const int rc = __real__open(path ? buf : path, flags, mode);  /* AmigaDOS path (pathwrap.c) */
+            uint64_t t;
+            int rc;
+            if (flags & O_TRUNC)
+                aarpc_fc_forget();
+            else
+                aarpc_fc_sync();
+            t = aarprof_begin();
+            rc = __real__open(path ? buf : path, flags, mode);  /* AmigaDOS path (pathwrap.c) */
             aarprof_end(AARPROF_F_OPEN, t);
+            aarpc_fc_opened(rc, path ? buf : path, flags);
             return rc;
         }
     }
@@ -244,12 +247,8 @@ int __wrap__close(int fd)
     struct blockfs *b = slot_of(fd);
     int rc;
 
-    if (!b) {
-        const uint64_t t = aarprof_begin();
-        rc = __real__close(fd);
-        aarprof_end(AARPROF_F_CLOSE, t);
-        return rc;
-    }
+    if (!b)
+        return aarpc_fc_close(fd);
     rc = aar_block_close(b->id);   /* flushes first */
     free(b->sector);
     b->sector = NULL;
@@ -393,14 +392,8 @@ ssize_t __wrap__read(int fd, void *buf, size_t count)
 {
     struct blockfs *b = slot_of(fd);
 
-    if (!b) {
-        const uint64_t t = aarprof_begin();
-        const ssize_t n = __real__read(fd, buf, count);
-        aarprof_end(AARPROF_F_READ, t);
-        if (n > 0)
-            aarprof_add_bytes(AARPROF_F_READ, (uint64_t)n);
-        return n;
-    }
+    if (!b)
+        return aarpc_fc_read(fd, buf, count);
     return transfer(b, (uint8_t *)buf, count, 0);
 }
 
@@ -408,14 +401,8 @@ ssize_t __wrap__write(int fd, const void *buf, size_t count)
 {
     struct blockfs *b = slot_of(fd);
 
-    if (!b) {
-        const uint64_t t = aarprof_begin();
-        const ssize_t n = __real__write(fd, buf, count);
-        aarprof_end(AARPROF_F_WRITE, t);
-        if (n > 0)
-            aarprof_add_bytes(AARPROF_F_WRITE, (uint64_t)n);
-        return n;
-    }
+    if (!b)
+        return aarpc_fc_write(fd, buf, count);
     if (!b->writable) {
         errno = EBADF;
         return -1;
@@ -432,12 +419,8 @@ off_t __wrap__lseek(int fd, off_t offset, int whence)
     struct blockfs *b = slot_of(fd);
     int64_t base, pos;
 
-    if (!b) {
-        const uint64_t t = aarprof_begin();
-        const off_t r = __real__lseek(fd, offset, whence);
-        aarprof_end(AARPROF_F_SEEK, t);
-        return r;
-    }
+    if (!b)
+        return aarpc_fc_lseek(fd, offset, whence);
     switch (whence) {
     case SEEK_SET: base = 0; break;
     case SEEK_CUR: base = (int64_t)b->pos; break;
@@ -458,12 +441,8 @@ int __wrap__fstat(int fd, struct stat *st)
     struct blockfs *b = slot_of(fd);
     aar_block_info info;
 
-    if (!b) {
-        const uint64_t t = aarprof_begin();
-        const int rc = __real__fstat(fd, st);
-        aarprof_end(AARPROF_F_STAT, t);
-        return rc;
-    }
+    if (!b)
+        return aarpc_fc_fstat(fd, st);
     memset(&info, 0, sizeof info);
     info.sector_size = b->sector_size;
     info.sector_count = b->size / b->sector_size;
@@ -483,6 +462,7 @@ int __wrap__stat(const char *path, struct stat *st)
             errno = ENAMETOOLONG;
             return -1;
         }
+        aarpc_fc_sync();
         {
             const uint64_t t = aarprof_begin();
             rc = __real__stat(path ? buf : path, st);

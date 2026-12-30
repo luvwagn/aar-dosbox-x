@@ -2,7 +2,7 @@
  * same bytes as a plain array, and sequential 512 byte reads (what DOSBox-X
  * does) take few calls to the store. Runs on the PC:
  *   cc -g -fsanitize=address,undefined -I upstream/aar/include -I platform \
- *      -I platform/posix tests/platform/blockfs_test.c platform/aar_prof.c -o /tmp/t && /tmp/t
+ *      -I platform/posix tests/platform/blockfs_test.c platform/posix/filecache.c platform/aar_prof.c -o /tmp/t && /tmp/t
  */
 #include "../../platform/posix/blockfs.c"
 #include <stdio.h>
@@ -51,6 +51,7 @@ off_t __real__lseek(int fd, off_t o, int w) { (void)fd; (void)o; (void)w; return
 int __real__fstat(int fd, struct stat *s) { (void)fd; (void)s; return -1; }
 int __real__stat(const char *p, struct stat *s) { (void)p; (void)s; return -1; }
 int __real__isatty(int fd) { (void)fd; return 0; }
+int __real_ftruncate(int fd, off_t n) { (void)fd; (void)n; return -1; }
 
 static unsigned rnd(unsigned n) { static uint32_t x = 1; x = x * 1664525u + 1013904223u; return (x >> 8) % n; }
 #define CHECK(c) do { if (!(c)) { printf("FAIL: line %d\n", __LINE__); return 1; } } while (0)

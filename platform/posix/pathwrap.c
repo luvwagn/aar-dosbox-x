@@ -14,6 +14,7 @@
 #include <utime.h>
 
 #include "amigapath.h"
+#include "filecache.h"
 
 #define AMIGA_PATH_MAX 256   /* AAR_PATH_MAX (255) and the NUL */
 
@@ -58,19 +59,20 @@ static const char *amiga(const char *path, char *buf)
     const char *p = amiga(path, buf);                                      \
     return p ? call(p, ##__VA_ARGS__) : -1
 
-int __wrap__unlink(const char *path) { ONE_PATH(__real__unlink); }
+int __wrap__unlink(const char *path) { aarpc_fc_forget(); ONE_PATH(__real__unlink); }
 int __wrap__mkdir(const char *path, mode_t mode) { ONE_PATH(__real__mkdir, mode); }
 int __wrap_mkdir(const char *path, mode_t mode) { ONE_PATH(__real_mkdir, mode); }
 int __wrap_rmdir(const char *path) { ONE_PATH(__real_rmdir); }
-int __wrap_truncate(const char *path, off_t length) { ONE_PATH(__real_truncate, length); }
+int __wrap_truncate(const char *path, off_t length) { aarpc_fc_forget(); ONE_PATH(__real_truncate, length); }
 int __wrap_chmod(const char *path, mode_t mode) { ONE_PATH(__real_chmod, mode); }
-int __wrap_utime(const char *path, const struct utimbuf *times) { ONE_PATH(__real_utime, times); }
-int __wrap_utimes(const char *path, const struct timeval tv[2]) { ONE_PATH(__real_utimes, tv); }
+int __wrap_utime(const char *path, const struct utimbuf *times) { aarpc_fc_sync(); ONE_PATH(__real_utime, times); }
+int __wrap_utimes(const char *path, const struct timeval tv[2]) { aarpc_fc_sync(); ONE_PATH(__real_utimes, tv); }
 
 int __wrap__rename(const char *from, const char *to)
 {
     char a[AMIGA_PATH_MAX], b[AMIGA_PATH_MAX];
     const char *f = amiga(from, a), *t = f ? amiga(to, b) : NULL;
+    aarpc_fc_forget();
     return t ? __real__rename(f, t) : -1;
 }
 
@@ -78,5 +80,6 @@ int __wrap_rename(const char *from, const char *to)
 {
     char a[AMIGA_PATH_MAX], b[AMIGA_PATH_MAX];
     const char *f = amiga(from, a), *t = f ? amiga(to, b) : NULL;
+    aarpc_fc_forget();
     return t ? __real_rename(f, t) : -1;
 }

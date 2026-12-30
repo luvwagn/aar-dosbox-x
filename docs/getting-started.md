@@ -63,8 +63,8 @@ Choose that in the game's setup program.
 The mouse belongs to DOSBox-X while it is captured. A click captures it, and
 **Ctrl+F10** captures it or lets it go.
 
-To use another volume as a drive, add the word `ABS` to the `aar-run` line in
-the start script, which allows DOSBox-X to leave its own drawer. Then, at the DOS
+To use another volume as a drive, add the word `ABS` after `dosbox-x-aar` on the
+`aar-run` line in the start script. It allows DOSBox-X to leave its own drawer. Then, at the DOS
 prompt:
 
 ```

@@ -9,7 +9,7 @@
   **v3.0.0-rc3 or later**, both from the same release. Older ones refuse to
   start DOSBox-X. The driver installer also installs `aar-run` and
   `aar.library`, which start it.
-- Picasso96 for the display and AHI for sound.
+- PrismRTG or Picasso96 for the display and AHI for sound.
 - LhA, to unpack the archive.
 - For a network in Windows: a TCP/IP stack with `bsdsocket.library`, such as
   Roadshow.

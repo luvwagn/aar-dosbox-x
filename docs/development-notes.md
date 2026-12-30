@@ -44,6 +44,8 @@ x87 in VFP registers took Quake from 3.2 to 8.4 fps.
 - An image is position independent, so each global costs instructions to reach.
   `AAR_HIDDEN_DECLS` (pc-relative instead of through the GOT) made Doom 4% faster while it counts
   1.2% more instructions.
+- Segment loads: the last 64 data descriptors are kept (`cpu.cpp`), which made 16-bit code in
+  Windows faster in the emulator. Tests: `tests/cpu/segload.asm` and part K of PFTEST.
 - REP INSW/OUTSW goes to the normal core word by word: about 1,250 ARM instructions a word. On the data port of an
   IDE disk the normal core copies up to the end of the page or data block in one go (`StrIdeRun`), about 40 a word.
 - After changes, run `tests/fuzz` in the modes real, pm, pg and pf, and `fpufuzz.py` for the FPU.
@@ -70,7 +72,8 @@ x87 in VFP registers took Quake from 3.2 to 8.4 fps.
 ## Disk images
 
 - DOSBox-X reads images one sector at a time. `platform/posix/blockfs.c` reads ahead, 4 to
-  64 KB: 2.8 instead of 1.2 MB/s in sequence. Writes are still one call per sector.
+  64 KB: 2.8 instead of 1.2 MB/s in sequence. The sectors of one
+  IDE write command are written together.
 - DOSBox-X imitates the seek times of a 5400 rpm disk. `hard disk instant mode=true` turns that off.
 - Stores of 2 GiB and more are refused (32-bit `off_t`).
 
@@ -91,9 +94,7 @@ x87 in VFP registers took Quake from 3.2 to 8.4 fps.
 ## Open
 
 - Keeping much-used blocks when the code cache fills, or smaller code per block.
-- Multi-sector writes, and `pci bus master` for DMA in Windows (not tried).
-- Faster segment loads: a memo of the last 64 descriptors made 16-bit code in Windows
-  faster in the emulator. Not in the image; the tests are `tests/cpu/segload.asm` and part K of PFTEST.
+- `pci bus master` for DMA in Windows is being evaluated.
 - `machine=hercules` ends with a bus error under qemu-arm. Not tried on a ZZ9000.
 - The x86-64 recompiler differs from the interpreter in x87 cases of the fuzz tests.
 - The SDK's newer C library (API 0.9) collides with `platform/posix`; the port stays on 0.7, which

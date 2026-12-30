@@ -45,6 +45,34 @@ No games, Windows files or ROMs are included.
 - Some programs depend on segment limit errors, which are off for speed; see
   [If something goes wrong](docs/getting-started.md#if-something-goes-wrong).
 
+## The ARMv7 recompiler
+
+DOSBox-X can translate x86 code into code for the processor it runs on. Its ARM
+backend, by M-HT, was the starting point. For the ZZ9000's ARMv7 processor (a
+Cortex-A9) this port extends it:
+
+- **Flags in the generated code.** Conditional jumps, carries and most arithmetic
+  use the ARM's own flags instead of calling C functions.
+- **Floating point in hardware.** x87 instructions run in the ARM's VFP registers.
+  This took Quake from 3.2 to 8.4 fps.
+- **Memory and jumps without calls.** Ordinary memory accesses, and most ways from
+  one translated block to the next, stay in the generated code.
+- **Paging, for Windows.** A page fault in the middle of an instruction can be
+  handled and the instruction run again, and code that is mapped at several
+  addresses is found correctly.
+- **More x86 instructions translated**, such as string compares and bit
+  operations, which used to go to the interpreter.
+
+Together with better control of the emulated speed, this took Doom from 18 to
+28 fps (sound off).
+
+The code is in the DOSBox-X fork, not in this repository: see
+[`src/cpu/core_dynrec`](https://github.com/luvwagn/dosbox-x/tree/aar-main-ai/src/cpu/core_dynrec)
+on the `aar-main-ai` branch, mainly `risc_armv4le-o3.h` and `dyn_fpu_vfp.h`. The
+[development notes](docs/development-notes.md#recompiler) say how it works and
+what is still slow, and `tests/fuzz` compares the recompiler with DOSBox-X's
+interpreter.
+
 ## Building
 
 [docs/building.md](docs/building.md) covers the Amiga image, and a build for

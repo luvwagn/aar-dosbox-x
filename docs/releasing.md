@@ -19,8 +19,9 @@ Actions, Run workflow:
 - **Build** (`.github/workflows/build.yml`) builds the Amiga image from a clean
   checkout with AAR's own SDK image, runs the image tests under QEMU, and packs
   the LHA. The archive and the `.elf` with symbols are under Artifacts on the
-  run's page. It also runs on pull requests. The first run after a change of the
-  AAR commit builds the toolchain and takes an hour or more; later ones reuse it.
+  run's page. It also runs on pull requests. A run takes about 8 minutes, or
+  half an hour when it has to build the toolchain first: after a change of the AAR
+  commit, or when GitHub has dropped its copy after a week without runs.
 - **Draft release** (`.github/workflows/release.yml`) does the same and puts the
   archive into a draft release.
 

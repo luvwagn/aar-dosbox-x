@@ -6,8 +6,6 @@ name: Build
 # on the run's page.
 on:
   workflow_dispatch:
-  push:   # TEMPORARY, to try this file
-    branches: [claude/project-thread-uohydy]
   pull_request:
     branches: [main]
   workflow_call:
@@ -37,7 +35,7 @@ jobs:
         run: echo "ref=$(git -C upstream/aar rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # Arm GNU Toolchain, PIC newlib and C++ runtime, from AAR's own
-      # Dockerfile. The first build takes most of an hour, then it is cached.
+      # Dockerfile. The first build takes about 25 minutes, then it is cached.
       - uses: docker/setup-buildx-action@v3
       - name: AAR SDK image
         uses: docker/build-push-action@v6
@@ -60,9 +58,7 @@ jobs:
             cmake -S . -B build/a32 -G Ninja -DAAR_TARGET=a32 \
               -DCMAKE_TOOLCHAIN_FILE=upstream/aar/cmake/aar-toolchain-a32.cmake \
               -DAAR_SYSROOT_A32="$AAR_SYSROOT_A32"
-            cmake --build build/a32
-            arm-none-eabi-size build/a32/dosbox-x-aar.elf
-            echo NMLIST; arm-none-eabi-nm -S --defined-only build/a32/dosbox-x-aar.elf | cut -d" " -f2- | sort | gzip -9n | base64 -w 4000; echo NMEND'
+            cmake --build build/a32'
           sudo chown -R "$(id -u):$(id -g)" build
           sha256sum build/a32/dosbox-x-aar
 

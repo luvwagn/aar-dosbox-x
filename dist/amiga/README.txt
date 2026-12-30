@@ -10,7 +10,9 @@ https://github.com/luvwagn/aar-dosbox-x/blob/main/docs/getting-started.md
 You need
   - an Amiga with an MNT ZZ9000 and AmigaOS 3.x
   - ZZ9000 firmware and drivers v3.0.0-rc3 or later, both from the same
-    release. The driver installer also installs aar-run and aar.library.
+    release. Their installer also puts aar-run in C: and aar.library in
+    LIBS:. DOSBox-X needs both; they are not in this archive.
+  - mmu.library 41 or later (MMULib on Aminet)
   - PrismRTG or Picasso96 for the display, AHI for sound
   - for a network in Windows: a TCP/IP stack with bsdsocket.library
 

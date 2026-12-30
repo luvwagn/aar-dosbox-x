@@ -7,8 +7,10 @@
 - ZZ9000 [firmware](https://github.com/BlitterStudio/zz9000-firmware/releases)
   and [drivers](https://github.com/BlitterStudio/zz9000-drivers/releases)
   **v3.0.0-rc3 or later**, both from the same release. Older ones refuse to
-  start DOSBox-X. The driver installer also installs `aar-run` and
-  `aar.library`, which start it.
+  start DOSBox-X. The driver installer also puts `aar-run` in `C:` and
+  `aar.library` in `LIBS:`. They start DOSBox-X and are not in its archive.
+- `mmu.library` 41 or later in `LIBS:`, which `aar.library` needs. It is in
+  [MMULib](https://aminet.net/package/util/libs/MMULib) on Aminet.
 - PrismRTG or Picasso96 for the display and AHI for sound.
 - LhA, to unpack the archive.
 - For a network in Windows: a TCP/IP stack with `bsdsocket.library`, such as
@@ -200,6 +202,9 @@ area network.
 **`aar-run` prints an error and nothing starts.** Check that firmware and
 drivers are v3.0.0-rc3 or later and from the same release. To see DOSBox-X's own
 messages, take `-nolog` out of the start script.
+
+**`aar-run`: unknown command.** It is not in `C:`. Run the ZZ9000 driver installer
+again and let it install `aar.library` and `aar-run`.
 
 **`aar-run` asks for a larger stack.** Start it with the supplied script, or type
 `stack 32768` first. An icon of your own for a script needs `C:IconX` as its

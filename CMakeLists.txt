@@ -62,13 +62,14 @@ if(NOT AAR_TARGET STREQUAL "host")
   target_sources(aarpc PRIVATE platform/posix/dirent.c platform/posix/statvfs.c
                               platform/posix/clock.c platform/posix/unistd_aar.c
                               platform/posix/blockfs.c platform/posix/pathwrap.c
+                              platform/posix/filecache.c
                               platform/posix/timezone.c)
   target_compile_definitions(aarpc PUBLIC AARPC_AMIGA_IMAGE=1)
   # "BLOCK:<name>" paths reach AAR block stores (platform/posix/blockfs.c):
   # the C library's system calls go through it first.
   # The calls that take a path get AmigaDOS paths (platform/posix/pathwrap.c).
   foreach(_sys _open _close _read _write _lseek _fstat _stat _isatty
-               _unlink _rename rename _mkdir mkdir rmdir truncate chmod utime utimes)
+               _unlink _rename rename _mkdir mkdir rmdir truncate ftruncate chmod utime utimes)
     target_link_options(aarpc INTERFACE "-Wl,--wrap=${_sys}")
   endforeach()
   target_include_directories(aarpc PUBLIC ${CMAKE_SOURCE_DIR}/platform/posix

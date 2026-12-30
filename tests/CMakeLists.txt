@@ -27,6 +27,18 @@ aar_module_test(platform_codecache_test SOURCES platform/codecache_test.c LIBS a
 aar_module_test(platform_amigapath_test SOURCES platform/amigapath_test.c LIBS aarpc)
 aar_module_test(sdl_stop_test SOURCES sdl/stop_test.c LIBS aarsdl RUN_ARGS --frames 3)
 
+# The file layers of Amiga images against files and block stores in memory.
+if(AAR_TARGET STREQUAL "host")
+  foreach(t filecache blockfs)
+    add_executable(platform_${t}_test platform/${t}_test.c ${CMAKE_SOURCE_DIR}/platform/aar_prof.c)
+    target_include_directories(platform_${t}_test PRIVATE ${CMAKE_SOURCE_DIR}/upstream/aar/include
+      ${CMAKE_SOURCE_DIR}/platform ${CMAKE_SOURCE_DIR}/platform/posix)
+    add_test(NAME platform_${t}_test COMMAND platform_${t}_test)
+    set_tests_properties(platform_${t}_test PROPERTIES LABELS "module" TIMEOUT 120)
+  endforeach()
+  target_sources(platform_blockfs_test PRIVATE ${CMAKE_SOURCE_DIR}/platform/posix/filecache.c)
+endif()
+
 # Real Amiga images on the host runner (tests/image/image_loader.c): only in a
 # 32-bit ARM Linux build, which runs under qemu-arm. AAR_A32_BUILD names an
 # A32 build directory; its module test images and dosbox-x-aar then run here
@@ -68,6 +80,9 @@ if(AAR_TARGET STREQUAL "host" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAK
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dosbox/block_test.py
                 $<TARGET_FILE:image_loader> ${AAR_A32_BUILD}/dosbox-x-aar)
       # POSIX-style and AmigaDOS volume paths (platform/posix/amigapath.c).
+      add_test(NAME image_dosbox_file_test
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dosbox/file_test.py
+                $<TARGET_FILE:image_loader> ${AAR_A32_BUILD}/dosbox-x-aar)
       add_test(NAME image_dosbox_path_test
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dosbox/path_test.py
                 $<TARGET_FILE:image_loader> ${AAR_A32_BUILD}/dosbox-x-aar)
@@ -92,7 +107,7 @@ if(AAR_TARGET STREQUAL "host" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAK
           ENVIRONMENT "AAR_TEST_WRAPPER=${_wrapper};AARPC_CODE_RWX=1")
       endif()
       set_tests_properties(image_dosbox_boot_test image_dosbox_dynrec_test image_dosbox_block_test
-                           image_dosbox_path_test image_dosbox_clock_test PROPERTIES
+                           image_dosbox_path_test image_dosbox_file_test image_dosbox_clock_test PROPERTIES
         LABELS "image" TIMEOUT 900
         ENVIRONMENT "AAR_TEST_WRAPPER=${_wrapper};AARPC_CODE_RWX=1")
     endif()

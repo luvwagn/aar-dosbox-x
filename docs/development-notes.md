@@ -79,7 +79,9 @@ x87 in VFP registers took Quake from 3.2 to 8.4 fps.
   position, reads ahead 4 to 64 KB in four places of a file, and puts `LocalFile`'s small writes together, 4 KB at most.
   Tests: `platform_filecache_test`, `image_dosbox_file_test`. On the A3000, start to first level: Doom 21.0 to
   12.5 s, Quake 23.6 to 14.4 s; 4 MB in a row from a disk image on the hard disk: 34 to 2.2 s of file calls.
-  Still open: each DOS open asks for the file by path several times (`stat`, 4 to 8 ms each; 2.5 s of Quake's 14.4).
+- A DOS open asks for the same folder and file by path (`stat`, 4 to 9 ms each) up to four times. `filecache.c`
+  remembers what `stat` found for a second; any change made through the image forgets it, a change from
+  the Amiga side shows a second later at most. Doom 130 to 52 calls, 12.3 to 11.6 s; Quake 307 to 129, 14.5 to 12.9 s.
 - DOSBox-X reads images one sector at a time. `platform/posix/blockfs.c` reads ahead, 4 to
   64 KB: 2.8 instead of 1.2 MB/s in sequence. The sectors of one
   IDE write command are written together.

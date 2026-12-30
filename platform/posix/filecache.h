@@ -38,6 +38,14 @@ void aarpc_file_write_behind(int fd);
 /* Writes out what is held back for fd. 0, or -1 with errno. */
 int aarpc_file_flush(int fd);
 
+/* What stat found for a path in the last second, as an open on a DOS drive asks
+ * several times for the same few paths. aarpc_sc_find: 1 with *rc, *st and errno as stat
+ * gave them, or 0. Every change made through this image forgets it all; what a program on the
+ * Amiga changes shows a second later at most. */
+int aarpc_sc_find(const char *path, struct stat *st, int *rc);
+void aarpc_sc_add(const char *path, const struct stat *st, int rc);
+void aarpc_sc_forget(void);
+
 #ifdef __cplusplus
 }
 #endif

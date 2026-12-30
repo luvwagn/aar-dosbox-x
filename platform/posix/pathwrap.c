@@ -60,13 +60,13 @@ static const char *amiga(const char *path, char *buf)
     return p ? call(p, ##__VA_ARGS__) : -1
 
 int __wrap__unlink(const char *path) { aarpc_fc_forget(); ONE_PATH(__real__unlink); }
-int __wrap__mkdir(const char *path, mode_t mode) { ONE_PATH(__real__mkdir, mode); }
-int __wrap_mkdir(const char *path, mode_t mode) { ONE_PATH(__real_mkdir, mode); }
-int __wrap_rmdir(const char *path) { ONE_PATH(__real_rmdir); }
+int __wrap__mkdir(const char *path, mode_t mode) { aarpc_sc_forget(); ONE_PATH(__real__mkdir, mode); }
+int __wrap_mkdir(const char *path, mode_t mode) { aarpc_sc_forget(); ONE_PATH(__real_mkdir, mode); }
+int __wrap_rmdir(const char *path) { aarpc_sc_forget(); ONE_PATH(__real_rmdir); }
 int __wrap_truncate(const char *path, off_t length) { aarpc_fc_forget(); ONE_PATH(__real_truncate, length); }
-int __wrap_chmod(const char *path, mode_t mode) { ONE_PATH(__real_chmod, mode); }
-int __wrap_utime(const char *path, const struct utimbuf *times) { aarpc_fc_sync(); ONE_PATH(__real_utime, times); }
-int __wrap_utimes(const char *path, const struct timeval tv[2]) { aarpc_fc_sync(); ONE_PATH(__real_utimes, tv); }
+int __wrap_chmod(const char *path, mode_t mode) { aarpc_sc_forget(); ONE_PATH(__real_chmod, mode); }
+int __wrap_utime(const char *path, const struct utimbuf *times) { aarpc_fc_sync(); aarpc_sc_forget(); ONE_PATH(__real_utime, times); }
+int __wrap_utimes(const char *path, const struct timeval tv[2]) { aarpc_fc_sync(); aarpc_sc_forget(); ONE_PATH(__real_utimes, tv); }
 
 int __wrap__rename(const char *from, const char *to)
 {

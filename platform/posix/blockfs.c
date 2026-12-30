@@ -191,6 +191,13 @@ int __wrap__open(const char *path, int flags, ...)
                 aarpc_fc_forget();
             else
                 aarpc_fc_sync();
+            if (flags & (O_CREAT | O_TRUNC)) {
+                aarpc_sc_forget();
+            } else {
+                struct stat st;
+                if (path && aarpc_sc_find(buf, &st, &rc) && rc != 0)
+                    return -1;      /* asked for a moment ago: no such file */
+            }
             t = aarprof_begin();
             rc = __real__open(path ? buf : path, flags, mode);  /* AmigaDOS path (pathwrap.c) */
             aarprof_end(AARPROF_F_OPEN, t);
@@ -463,10 +470,14 @@ int __wrap__stat(const char *path, struct stat *st)
             return -1;
         }
         aarpc_fc_sync();
+        if (path && aarpc_sc_find(buf, st, &rc))
+            return rc;
         {
             const uint64_t t = aarprof_begin();
             rc = __real__stat(path ? buf : path, st);
             aarprof_end(AARPROF_F_STAT, t);
+            if (path)
+                aarpc_sc_add(buf, st, rc);
             return rc;
         }
     }

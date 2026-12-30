@@ -24,6 +24,7 @@
  */
 #include "filecache.h"
 
+#include <aar/app.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -62,6 +63,7 @@ struct file {
     uint32_t name;          /* hash of the last part of the path */
     int append;
     int behind;             /* collect small writes */
+    int wrote;              /* the file changed: closing it may set its date */
     int error;              /* errno of a held write that failed later, 0: none */
     int64_t pos;            /* the caller's position */
     int64_t real;           /* the descriptor's own, -1: not known */
@@ -156,6 +158,70 @@ static int window_room(struct window *w, uint32_t size)
     return 1;
 }
 
+/* ---- What stat found ---------------------------------------------------- */
+
+#define FOUND 32
+#define FOUND_US 1000000u
+#define FOUND_PATH 256
+
+static struct {
+    char path[FOUND_PATH];
+    struct stat st;
+    int missing;
+    uint64_t when;
+} found[FOUND];
+static int found_count, found_next;
+
+void aarpc_sc_forget(void)
+{
+    found_count = found_next = 0;
+}
+
+int aarpc_sc_find(const char *path, struct stat *st, int *rc)
+{
+    int i;
+
+    for (i = 0; i < found_count; i++) {
+        if (strcmp(found[i].path, path) != 0)
+            continue;
+        if (aar_time_us() - found[i].when >= FOUND_US)
+            return 0;       /* aarpc_sc_add puts the new answer here */
+        if (found[i].missing) {
+            errno = ENOENT;
+            *rc = -1;
+        } else {
+            *st = found[i].st;
+            *rc = 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* Call it right after stat: errno counts. */
+void aarpc_sc_add(const char *path, const struct stat *st, int rc)
+{
+    int i;
+
+    if ((rc != 0 && errno != ENOENT) || strlen(path) >= FOUND_PATH)
+        return;
+    for (i = 0; i < found_count && strcmp(found[i].path, path) != 0; i++) {
+    }
+    if (i == found_count) {
+        if (found_count < FOUND) {
+            found_count++;
+        } else {
+            i = found_next;
+            found_next = (found_next + 1) % FOUND;
+        }
+        strcpy(found[i].path, path);
+    }
+    found[i].missing = rc != 0;
+    if (rc == 0)
+        found[i].st = *st;
+    found[i].when = aar_time_us();
+}
+
 /* ---- The calls to the Amiga --------------------------------------------- */
 
 static int64_t trip_seek(struct file *f, int64_t offset, int whence)
@@ -194,6 +260,8 @@ static ssize_t trip_write(struct file *f, int64_t at, const void *buf, size_t co
     uint64_t t;
     ssize_t n;
 
+    aarpc_sc_forget();
+    f->wrote = 1;
     if (!f->append && f->real != at && trip_seek(f, at, SEEK_SET) < 0)
         return -1;
     t = aarprof_begin();
@@ -260,6 +328,7 @@ void aarpc_fc_forget(void)
     int i;
 
     aarpc_fc_sync();
+    aarpc_sc_forget();
     for (i = 0; ready && i < FILES; i++)
         if (files[i].fd >= 0)
             forget(&files[i]);
@@ -343,6 +412,8 @@ int aarpc_fc_close(int fd)
         f->held = NULL;
         f->fd = -1;
     }
+    if (!f || f->wrote)
+        aarpc_sc_forget();
     t = aarprof_begin();
     rc = __real__close(fd);
     aarprof_end(AARPROF_F_CLOSE, t);
@@ -499,6 +570,7 @@ ssize_t aarpc_fc_write(int fd, const void *buf, size_t count)
 
     if (!f || !buf) {
         const uint64_t t = aarprof_begin();
+        aarpc_sc_forget();
         n = __real__write(fd, buf, count);
         aarprof_end(AARPROF_F_WRITE, t);
         if (n > 0)
@@ -640,7 +712,10 @@ int __wrap_ftruncate(int fd, off_t length)
         if (f->real != f->pos)
             trip_seek(f, f->pos, SEEK_SET);
     }
+    aarpc_sc_forget();
     rc = __real_ftruncate(fd, length);
+    if (f)
+        f->wrote = 1;
     if (f)
         f->real = -1;
     return rc;

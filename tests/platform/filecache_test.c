@@ -16,7 +16,8 @@ static int64_t dsize[2], msize[2];
 static struct { int file, append; int64_t pos; } fds[FDS + 3];
 static unsigned seeks, reads, writes;
 static int full;                /* the disk takes no more */
-uint64_t aar_time_us(void) { return 0; }
+static uint64_t now;
+uint64_t aar_time_us(void) { return now; }
 int aar_get_info(aar_info *i) { (void)i; return -1; }
 
 int __real__close(int fd) { (void)fd; return 0; }
@@ -183,6 +184,36 @@ int main(void)
     fds[4].pos = 0;
     reads = 0;
     CHECK(aarpc_fc_read(4, buf, 1) == 1 && reads == 1);
+    /* what stat found: for a second, and until something changes */
+    {
+        struct stat a, b;
+        char name[20];
+        int rc = 5;
+        memset(&a, 0, sizeof a);
+        a.st_size = 77;
+        CHECK(!aarpc_sc_find("c", &b, &rc));
+        aarpc_sc_add("c", &a, 0);
+        errno = ENOENT; aarpc_sc_add("c/no", &a, -1);
+        errno = EIO; aarpc_sc_add("c/err", &a, -1);
+        CHECK(aarpc_sc_find("c", &b, &rc) && rc == 0 && b.st_size == 77);
+        errno = 0;
+        CHECK(aarpc_sc_find("c/no", &b, &rc) && rc == -1 && errno == ENOENT);
+        CHECK(!aarpc_sc_find("c/err", &b, &rc));
+        now += FOUND_US;
+        CHECK(!aarpc_sc_find("c", &b, &rc));
+        aarpc_sc_add("c", &a, 0);
+        CHECK(aarpc_sc_find("c", &b, &rc) && found_count == 2);
+        for (step = 0; step < 100; step++) {
+            sprintf(name, "f%d", step);
+            aarpc_sc_add(name, &a, 0);
+            CHECK(aarpc_sc_find(name, &b, &rc) && found_count <= FOUND);
+        }
+        full = 0; fds[3].pos = 0; fds[3].file = 0;
+        aarpc_fc_opened(3, "x", O_RDWR);
+        CHECK(aarpc_fc_write(3, "x", 1) == 1 && !aarpc_sc_find(name, &b, &rc));
+        aarpc_sc_add(name, &a, 0);
+        CHECK(aarpc_fc_close(3) == 0 && !aarpc_sc_find(name, &b, &rc));
+    }
     printf("filecache: ok\n");
     return 0;
 }

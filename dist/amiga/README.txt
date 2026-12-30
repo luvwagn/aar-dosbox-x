@@ -15,8 +15,9 @@ You need
   - for a network in Windows: a TCP/IP stack with bsdsocket.library
 
 Start
-  Unpack with LhA; it makes the drawer DOSBox-X. In a Shell:
+  Unpack with LhA; it makes the drawer DOSBox-X:
     lha x dosbox-x-aar-<version>.lha Work:
+  Then open the drawer and double-click DOSBox-X. Or in a Shell:
     cd Work:DOSBox-X
     execute DOSBox-X
   Keep "builtin" beside dosbox-x-aar: it holds the programs of drive Z:.

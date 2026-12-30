@@ -29,7 +29,7 @@
 
 ## First start
 
-In a Shell:
+On Workbench, open the drawer and double-click `DOSBox-X`. Or in a Shell:
 
 ```
 cd Work:DOSBox-X
@@ -173,6 +173,8 @@ a PC, because that is much quicker, and then moved to the SD card:
    execute Run-win98
    ```
 
+   Or double-click `Run-win98` on Workbench.
+
 The desktop is complete after about a minute and a half. Always leave with Start,
 Shut Down. Stopping DOSBox-X while Windows runs can damage the image, so keep a
 spare copy of it.
@@ -200,7 +202,8 @@ drivers are v3.0.0-rc3 or later and from the same release. To see DOSBox-X's own
 messages, take `-nolog` out of the start script.
 
 **`aar-run` asks for a larger stack.** Start it with the supplied script, or type
-`stack 32768` first.
+`stack 32768` first. An icon of your own for a script needs `C:IconX` as its
+default tool and a stack of 32768.
 
 **A program stops where it works on a real PC.** For speed, the settings leave
 out the check of segment limits. Set `segment limits=true` under `[cpu]` in the

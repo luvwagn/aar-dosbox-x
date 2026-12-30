@@ -15,6 +15,7 @@ to check (docs/releasing.md).
 """
 import argparse
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -39,6 +40,17 @@ DOCS = [
     ("Getting-started.guide", "guide", "docs/getting-started.md"),
     ("THIRD-PARTY.txt", "text", "docs/third-party.md"),
 ]
+
+# Workbench icons (tools/mkicon.py): archive path: file in dist/amiga/icons.
+# "../" is beside the drawer, for the drawer's own icon.
+ICONS = {
+    "../DOSBox-X.info": "drawer.info",
+    "c.info": "c.info",
+    "DOSBox-X.info": "DOSBox-X.info",
+    "Run-win98.info": "Run-win98.info",
+    "Getting-started.guide.info": "Getting-started.guide.info",
+    "README.txt.info": "README.txt.info",
+}
 
 # archive path: path in this repository
 FILES = {
@@ -126,6 +138,8 @@ def main():
             add(f"builtin/{name}", os.path.join(builtin, name))
     for name, src in FILES.items():
         add(name, os.path.join(ROOT, src))
+    for name, src in ICONS.items():
+        add(name, os.path.join(ROOT, "dist", "amiga", "icons", src))
     for name, kind, src in DOCS:
         with open(os.path.join(ROOT, src), encoding="utf-8") as f:
             members[name] = amiga_docs.convert(kind, f.read(), name)
@@ -138,7 +152,7 @@ def main():
     members["SOURCE.txt"] = ("\n".join(source) + "\n").encode()
     # All files get the date of the commit, so the same input gives the same archive.
     date = int(git(ROOT, "log", "-1", "--format=%ct"))
-    lha.write(path, [(f"{top}/{name}", data, date) for name, data in members.items()])
+    lha.write(path, [(posixpath.normpath(f"{top}/{name}"), data, date) for name, data in members.items()])
     print(f"{path}: {os.path.getsize(path)} bytes")
     return 0
 

@@ -20,8 +20,9 @@ A sequential score of 10 is about 1 MB/s.
 
 These say how much work the emulator saves, not what an Amiga reaches: they contain no SD card and were
 not made with the recompiler. On the ZZ9000 of an Amiga 3000 the SD card read 2.8 MB/s (4 MB in a
-row, `tests/bench/dskspd.asm`), so sequential reads can hardly go beyond that. Before the PIO improvements the
-Disk test scored 6 / 4 / 3 / 2 there.
+row, `tests/bench/dskspd.asm`), so sequential reads can hardly go beyond that. The
+Disk test scored 6 / 4 / 3 / 2 there with word by word PIO, and 17 / 8 / 17 / 7 with the PIO improvements
+(one run each). The mouse pointer was choppy during the test both times.
 
 ## How to turn it on
 

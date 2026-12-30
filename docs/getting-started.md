@@ -10,14 +10,20 @@
   start DOSBox-X. The driver installer also installs `aar-run` and
   `aar.library`, which start it.
 - Picasso96 for the display and AHI for sound.
+- LhA, to unpack the archive.
 - For a network in Windows: a TCP/IP stack with `bsdsocket.library`, such as
   Roadshow.
 
 ## Install
 
 1. Download the release archive from this repository's Releases page.
-2. Unpack it to a hard disk partition. This guide uses `Work:DOSBox-X`; any
-   place will do.
+2. Unpack it on the Amiga with LhA. This makes the drawer `Work:DOSBox-X`; any
+   other place will do as well:
+
+   ```
+   lha x dosbox-x-aar-<version>.lha Work:
+   ```
+
 3. Keep the `builtin` drawer beside `dosbox-x-aar`. It holds the programs of the
    PC's drive Z:.
 
@@ -57,8 +63,8 @@ Choose that in the game's setup program.
 The mouse belongs to DOSBox-X while it is captured. A click captures it, and
 **Ctrl+F10** captures it or lets it go.
 
-To use another volume as a drive, add the word `ABS` to the `aar-run` line in
-the start script, which allows DOSBox-X to leave its own drawer. Then, at the DOS
+To use another volume as a drive, add the word `ABS` after `dosbox-x-aar` on the
+`aar-run` line in the start script. It allows DOSBox-X to leave its own drawer. Then, at the DOS
 prompt:
 
 ```
@@ -98,8 +104,8 @@ boot c:
 You need your own Windows 98 SE CD and its product key. Windows is installed on
 a PC, because that is much quicker, and then moved to the SD card:
 
-1. Copy the drawer `win98-pc` to a Windows PC and follow the `README.TXT` in
-   it. The result is `WIN98.IMG`, 1.5 GB.
+1. Copy the drawer `win98-pc` to a Windows PC (or unpack the archive there, with
+   7-Zip) and follow the `README.TXT` in it. The result is `WIN98.IMG`, 1.5 GB.
 2. Copy `WIN98.IMG` to `AAR/BLOCK` on the ZZ9000's SD card, in the PC's card
    reader.
 3. On the Amiga:

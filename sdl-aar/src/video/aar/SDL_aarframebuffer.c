@@ -34,6 +34,7 @@ static void close_display(void)
         aar_display_close(AAR_display.surface.id);
         AAR_display.close_us += aar_time_us() - t0;
         AAR_display.open = SDL_FALSE;
+        AAR_display.pointer_hidden = SDL_FALSE;  /* the next one starts with a pointer */
     }
     SDL_free(AAR_display.shadow);
     AAR_display.shadow = NULL;
@@ -275,6 +276,9 @@ int AAR_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format, void 
     }
     SDL_SetKeyboardFocus(window);
     SDL_SetMouseFocus(window);
+    /* A new display starts with the Amiga's own pointer: tell it what the
+     * application asked for, also when the focus did not change just now. */
+    SDL_SetCursor(NULL);
 
     *format = sdl_format;
     *pixels = AAR_display.shadow;
@@ -631,6 +635,11 @@ void AAR_DestroyWindowFramebuffer(_THIS, SDL_Window *window)
     if (AAR_display.window == window) {
         close_display();
     }
+}
+
+SDL_bool AARSDL_PointerHidden(void)
+{
+    return AAR_display.open && AAR_display.pointer_hidden;
 }
 
 const aar_surface *AARSDL_GetSurface(void)

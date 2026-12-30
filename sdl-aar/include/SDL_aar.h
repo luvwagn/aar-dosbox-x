@@ -27,6 +27,9 @@ extern void AARSDL_DispatchEvent(const aar_event *ev);
  * framebuffer is open. Valid until the next window update or resize. */
 extern const aar_surface *AARSDL_GetSurface(void);
 
+/* Has the open display been told to hide the host's pointer? */
+extern SDL_bool AARSDL_PointerHidden(void);
+
 /* Run the SDL audio callback until the AAR ring is full. The video event
  * pump and SDL_Delay call this; an app with a long busy loop can call it
  * too. Returns the number of frames written. */

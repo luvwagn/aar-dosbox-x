@@ -20,6 +20,7 @@
 #include "events/SDL_mouse_c.h"
 
 #include "SDL_aarvideo.h"
+#include "SDL_aartrace.h"
 
 #define AARVID_DRIVER_NAME "aar"
 
@@ -35,9 +36,16 @@ static int AAR_SetRelativeMouseMode(SDL_bool enabled)
 
 static int AAR_ShowCursor(SDL_Cursor *cursor)
 {
+    AARSDL_TRACE("pointer %s (display %s)\n", cursor ? "shown" : "hidden",
+                 AAR_display.open ? "open" : "closed");
     if (AAR_display.open) {
-        aar_display_pointer(AAR_display.surface.id,
-                            cursor ? AAR_POINTER_DEFAULT : AAR_POINTER_HIDDEN, NULL);
+        const int rc = aar_display_pointer(AAR_display.surface.id,
+                                           cursor ? AAR_POINTER_DEFAULT : AAR_POINTER_HIDDEN, NULL);
+        if (rc == AAR_OK) {
+            AAR_display.pointer_hidden = cursor ? SDL_FALSE : SDL_TRUE;
+        } else {
+            AARSDL_TRACE("pointer refused: %d\n", rc);
+        }
     }
     return 0;
 }

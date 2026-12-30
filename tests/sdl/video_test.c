@@ -143,6 +143,22 @@ int aar_main(int argc, char **argv)
     s = AARSDL_GetSurface();
     CHECK(s && s->width == 640 && s->height == 480, "resized AAR display");
 
+    /* The pointer: hidden when asked for, and still hidden on a display opened later. */
+    CHECK(!AARSDL_PointerHidden(), "pointer hidden without a request");
+    SDL_ShowCursor(SDL_DISABLE);
+    CHECK(AARSDL_PointerHidden(), "pointer not hidden");
+    {
+        SDL_SetWindowSize(win, 1024, 768);
+        surf = SDL_GetWindowSurface(win);
+        s = AARSDL_GetSurface();
+        CHECK(surf && s && s->width == 1024, "display not reopened");
+        CHECK(AARSDL_PointerHidden(), "pointer back on the reopened display");
+        SDL_ShowCursor(SDL_ENABLE);
+        CHECK(!AARSDL_PointerHidden(), "pointer not shown again");
+        SDL_SetWindowSize(win, 640, 480);
+        surf = SDL_GetWindowSurface(win);
+    }
+
     /* An 8-bit indexed framebuffer: a CLUT8 display, pixels copied as they are. */
     CHECK(AARSDL_SetWindowFramebufferFormat(win, SDL_PIXELFORMAT_INDEX8) == 0, "INDEX8 refused: %s",
           SDL_GetError());

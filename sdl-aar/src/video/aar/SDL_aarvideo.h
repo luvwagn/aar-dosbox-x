@@ -31,6 +31,7 @@ typedef struct AAR_Display
     int clear_frames;         /* presents that clear the whole back buffer first */       /* framebuffer format the app asked for (0: 32-bit) */
     SDL_bool indexed;         /* the shadow is SDL_PIXELFORMAT_INDEX8 */
     SDL_bool clut;            /* ... and the AAR display is CLUT8 (else we expand) */
+    SDL_bool pointer_hidden;  /* the open display was told to hide its pointer */
     Uint32 palette_version;   /* SDL palette version last sent / expanded */
     Uint32 lut[256];          /* INDEX8 on a 32-bit display: index -> BGRA8888 */
 } AAR_Display;

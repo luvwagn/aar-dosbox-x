@@ -60,7 +60,9 @@ jobs:
             cmake -S . -B build/a32 -G Ninja -DAAR_TARGET=a32 \
               -DCMAKE_TOOLCHAIN_FILE=upstream/aar/cmake/aar-toolchain-a32.cmake \
               -DAAR_SYSROOT_A32="$AAR_SYSROOT_A32"
-            cmake --build build/a32'
+            cmake --build build/a32
+            arm-none-eabi-size build/a32/dosbox-x-aar.elf
+            echo NMLIST; arm-none-eabi-nm -S --defined-only build/a32/dosbox-x-aar.elf | cut -d" " -f2- | sort | gzip -9n | base64 -w 4000; echo NMEND'
           sudo chown -R "$(id -u):$(id -g)" build
           sha256sum build/a32/dosbox-x-aar
 

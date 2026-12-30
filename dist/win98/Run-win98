@@ -3,6 +3,14 @@
 ; NET: Windows sees an NE2000 network card (I/O 300, IRQ 10), and its traffic
 ; goes out through the Amiga's own TCP/IP stack. Windows also starts without one.
 ; In a Shell, go to this drawer first (cd), then:  execute Run-win98
+; Messages go to T:Run-win98.log and are shown only after an error.
 failat 21
 stack 32768
-aar-run dosbox-x-aar NET AUDIO=AHI MAXMEM=256 -conf win98a.conf -nolog
+delete >NIL: T:Run-win98.log quiet
+aar-run >T:Run-win98.log dosbox-x-aar NET AUDIO=AHI MAXMEM=256 -conf win98a.conf -nolog
+if warn
+  if exists T:Run-win98.log
+    type T:Run-win98.log
+  endif
+  ask "DOSBox-X ended with an error. Press Return."
+endif

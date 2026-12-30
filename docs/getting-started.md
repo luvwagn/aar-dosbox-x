@@ -199,9 +199,10 @@ area network.
 
 ## If something goes wrong
 
-**`aar-run` prints an error and nothing starts.** Check that firmware and
-drivers are v3.0.0-rc3 or later and from the same release. To see DOSBox-X's own
-messages, take `-nolog` out of the start script.
+**An error appears and nothing starts.** Check that firmware and
+drivers are v3.0.0-rc3 or later and from the same release. `aar-run`'s messages
+are in `T:DOSBox-X.log` (`T:Run-win98.log` for Windows). To have DOSBox-X's own
+messages there too, take `-nolog` out of the start script.
 
 **`aar-run`: unknown command.** It is not in `C:`. Run the ZZ9000 driver installer
 again and let it install `aar.library` and `aar-run`.

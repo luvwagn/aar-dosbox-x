@@ -1,0 +1,107 @@
+name: Build
+
+# Builds the Amiga image, runs the emulator tests on it and packs the LHA
+# archive. By hand (Actions > Build > Run workflow), on pull requests, and as
+# the first half of a release (release.yml). The archive is under "Artifacts"
+# on the run's page.
+on:
+  workflow_dispatch:
+  push:   # TEMPORARY, to try this file
+    branches: [claude/project-thread-uohydy]
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      version:
+        description: "Version in the archive's name, e.g. 0.1"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Amiga image, tests, LHA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      VERSION: ${{ inputs.version || format('build{0}', github.run_number) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: The AAR commit
+        id: aar
+        run: echo "ref=$(git -C upstream/aar rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Arm GNU Toolchain, PIC newlib and C++ runtime, from AAR's own
+      # Dockerfile. The first build takes most of an hour, then it is cached.
+      - uses: docker/setup-buildx-action@v3
+      - name: AAR SDK image
+        uses: docker/build-push-action@v6
+        with:
+          context: upstream/aar
+          file: upstream/aar/docker/Dockerfile
+          tags: aar-sdk:ci
+          load: true
+          cache-from: type=gha,scope=aar-sdk-${{ steps.aar.outputs.ref }}
+          cache-to: type=gha,mode=max,scope=aar-sdk-${{ steps.aar.outputs.ref }}
+
+      # Always at /src: source paths are part of the image.
+      - name: Build the Amiga image
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src aar-sdk:ci bash -c '
+            set -euo pipefail
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends ninja-build nasm >/dev/null
+            arm-none-eabi-gcc --version | head -1
+            cmake -S . -B build/a32 -G Ninja -DAAR_TARGET=a32 \
+              -DCMAKE_TOOLCHAIN_FILE=upstream/aar/cmake/aar-toolchain-a32.cmake \
+              -DAAR_SYSROOT_A32="$AAR_SYSROOT_A32"
+            cmake --build build/a32'
+          sudo chown -R "$(id -u):$(id -g)" build
+          sha256sum build/a32/dosbox-x-aar
+
+      - name: Tools for the tests
+        run: |
+          sudo dpkg --add-architecture armhf
+          sudo sed -i 's/^Types: deb$/Types: deb\nArchitectures: amd64/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo tee /etc/apt/sources.list.d/armhf.sources >/dev/null <<'EOF'
+          Types: deb
+          URIs: http://ports.ubuntu.com/ubuntu-ports
+          Suites: noble noble-updates noble-security
+          Components: main universe
+          Architectures: armhf
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build nasm mtools qemu-user \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libsdl2-dev:armhf
+
+      # The exact file that goes into the archive, under qemu-arm.
+      - name: Test the Amiga image
+        run: |
+          cmake -S . -B build/armhf -G Ninja -DAAR_BUILD_DOSBOX_X=OFF \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-armhf-linux.cmake \
+            -DAAR_A32_BUILD="$PWD/build/a32"
+          cmake --build build/armhf
+          ctest --test-dir build/armhf -j "$(nproc)" --output-on-failure --no-tests=error
+
+      - name: Pack the LHA archive
+        run: |
+          python3 tools/make_release.py "$VERSION" build/a32 out
+          sudo apt-get install -y -q lhasa
+          lha t out/*.lha
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dosbox-x-aar-${{ env.VERSION }}
+          path: out/*.lha
+          if-no-files-found: error
+      # With symbols, for profiles and crash addresses.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dosbox-x-aar-${{ env.VERSION }}-elf
+          path: build/a32/dosbox-x-aar.elf

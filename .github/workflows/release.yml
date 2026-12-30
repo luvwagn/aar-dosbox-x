@@ -10,9 +10,9 @@ on:
         description: "The release's tag (v and the version, e.g. v0.1)"
         required: true
       prerelease:
-        description: "Mark it as a pre-release"
+        description: "Pre-release (the repository's front page does not show those)"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read

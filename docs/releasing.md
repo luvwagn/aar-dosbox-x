@@ -13,21 +13,39 @@
 
 ## Each release
 
-1. Build the Amiga image from a clean checkout (`docs/building.md`) and run the
-   tests, including the image tests under QEMU.
-2. Pack it:
+GitHub builds the archive. Two workflows do it, both started by hand under
+Actions, Run workflow:
 
-   ```sh
-   python3 tools/make_release.py 0.1 build/a32 out
-   ```
+- **Build** (`.github/workflows/build.yml`) builds the Amiga image from a clean
+  checkout with AAR's own SDK image, runs the image tests under QEMU, and packs
+  the LHA. The archive and the `.elf` with symbols are under Artifacts on the
+  run's page. It also runs on pull requests. The first run after a change of the
+  AAR commit builds the toolchain and takes an hour or more; later ones reuse it.
+- **Draft release** (`.github/workflows/release.yml`) does the same and puts the
+  archive into a draft release.
 
-   The result is an LHA archive; no packer has to be installed. The script
-   packs a fixed list of files and writes `SOURCE.txt` with the commits. It
-   stops when the tree has changes that are not committed. When the image was
-   built with `-DDOSBOX_X_ROOT=<tree>`, add `--dosbox-x <tree>`.
-3. Try the archive on the Amiga: DOS prompt, `aarbench`, a game with sound,
-   Windows 98 with a DOS window opened and closed.
-4. Tag the commit in both repositories and attach the archive to the release.
+The steps:
+
+1. Write `docs/release-notes/<version>.md`, for example `0.2.md`, without a title
+   line. The release gets the title "DOSBox-X <version> for AAR".
+2. Run **Build**, download its archive and try it on the Amiga: both icons, DOS
+   prompt, `aarbench`, a game with sound, Windows 98 with a DOS window opened and
+   closed.
+3. Run **Draft release** on the same commit, with the tag, for example `v0.2`. Leave
+   the pre-release box empty: GitHub shows only full releases on the front page.
+4. Look at the draft under Releases and press **Publish release**. That makes the
+   tag. Tag the same version in the DOSBox-X fork.
+
+To pack by hand, build the image (`docs/building.md`) and run
+
+```sh
+python3 tools/make_release.py 0.2 build/a32 out
+```
+
+No packer has to be installed. The script packs a fixed list of files and writes
+`SOURCE.txt` with the commits. It stops when the tree has changes that are not
+committed. When the image was built with `-DDOSBOX_X_ROOT=<tree>`, add
+`--dosbox-x <tree>`.
 
 Never add: Windows files or disk images with Windows, games, ROMs, benchmark
 programs by others (CrystalMark), or the built-in DOS programs in `LEFT_OUT` in

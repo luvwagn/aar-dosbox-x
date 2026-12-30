@@ -21,9 +21,10 @@
    python3 tools/make_release.py 0.1 build/a32 out
    ```
 
-   The script packs a fixed list of files and writes `SOURCE.txt` with the
-   commits. It stops when the tree has changes that are not committed. When the
-   image was built with `-DDOSBOX_X_ROOT=<tree>`, add `--dosbox-x <tree>`.
+   The result is an LHA archive; no packer has to be installed. The script
+   packs a fixed list of files and writes `SOURCE.txt` with the commits. It
+   stops when the tree has changes that are not committed. When the image was
+   built with `-DDOSBOX_X_ROOT=<tree>`, add `--dosbox-x <tree>`.
 3. Try the archive on the Amiga: DOS prompt, `aarbench`, a game with sound,
    Windows 98 with a DOS window opened and closed.
 4. Tag the commit in both repositories and attach the archive to the release.

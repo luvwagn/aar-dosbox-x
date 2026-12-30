@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packs the release archive for the Amiga from finished A32 build output.
+"""Packs the release archive (LHA) for the Amiga from finished A32 build output.
 
     make_release.py <version> <A32 build directory> <output directory>
                     [--dosbox-x <tree>] [--allow-dirty]
@@ -18,7 +18,8 @@ import os
 import re
 import subprocess
 import sys
-import zipfile
+
+import lha
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -99,23 +100,31 @@ def main():
     if problems:
         source += ["", "TRIAL PACKAGE, not for release:"] + ["  " + p for p in problems]
 
-    top = "DOSBox-X-AAR"
+    top = "DOSBox-X"
     os.makedirs(a.out, exist_ok=True)
-    path = os.path.join(a.out, f"dosbox-x-aar-{a.version}.zip")
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(image, f"{top}/dosbox-x-aar")
-        for name in sorted(os.listdir(builtin)):
-            if name.upper() not in LEFT_OUT:
-                z.write(os.path.join(builtin, name), f"{top}/builtin/{name}")
-        for name, src in FILES.items():
-            z.write(os.path.join(ROOT, src), f"{top}/{name}")
-        z.write(os.path.join(a.dosbox_x, "vs/libpng/LICENSE"), f"{top}/licences/libpng.txt")
-        z.write(os.path.join(a.dosbox_x, "vs/zlib/LICENSE"), f"{top}/licences/zlib.txt")
-        texts = os.path.join(ROOT, "docs", "licences")
-        for name in sorted(os.listdir(texts)):
-            z.write(os.path.join(texts, name), f"{top}/licences/{name}")
-        z.write(os.path.join(a.build, "AARBENCH.COM"), f"{top}/c/AARBENCH.COM")
-        z.writestr(f"{top}/SOURCE.txt", "\n".join(source) + "\n")
+    path = os.path.join(a.out, f"dosbox-x-aar-{a.version}.lha")
+    members = {}
+
+    def add(name, src):
+        with open(src, "rb") as f:
+            members[name] = f.read()
+
+    add("dosbox-x-aar", image)
+    for name in sorted(os.listdir(builtin)):
+        if name.upper() not in LEFT_OUT:
+            add(f"builtin/{name}", os.path.join(builtin, name))
+    for name, src in FILES.items():
+        add(name, os.path.join(ROOT, src))
+    for lib in ("libpng", "zlib"):
+        add(f"licences/{lib}.txt", os.path.join(a.dosbox_x, "vs", lib, "LICENSE"))
+    texts = os.path.join(ROOT, "docs", "licences")
+    for name in sorted(os.listdir(texts)):
+        add(f"licences/{name}", os.path.join(texts, name))
+    add("c/AARBENCH.COM", os.path.join(a.build, "AARBENCH.COM"))
+    members["SOURCE.txt"] = ("\n".join(source) + "\n").encode()
+    # All files get the date of the commit, so the same input gives the same archive.
+    date = int(git(ROOT, "log", "-1", "--format=%ct"))
+    lha.write(path, [(f"{top}/{name}", data, date) for name, data in members.items()])
     print(f"{path}: {os.path.getsize(path)} bytes")
     return 0
 

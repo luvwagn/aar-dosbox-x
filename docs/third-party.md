@@ -21,11 +21,28 @@ trees are in [licences/](licences).
 
 ## The DOS programs on drive Z:
 
-DOSBox-X carries a set of DOS programs, each under its author's terms: many come
-from FreeDOS (GPL), 4DOS has its own licence (`LICENSE.TXT` on drive Z:), and
-some, such as MPXPLAY and SJGPLAY, are freeware. They run inside the emulated PC
-and are not linked with DOSBox-X. In this port the larger ones are separate files
-in `builtin/`.
+DOSBox-X carries a set of ready-made DOS programs, each under its author's terms.
+They run inside the emulated PC and are not linked with DOSBox-X. In this port the
+larger ones are separate files in `builtin/`:
 
-`DOS4GW.EXE` (Tenberry's DOS/4GW) is proprietary and is **not** in this
-project's release archives. `DOS32A.EXE`, a free replacement, is.
+| Program | Author | Terms |
+|---|---|---|
+| `4DOS.COM`, `4DOS.HLP`, `4HELP.EXE`, `OPTION.EXE` | JP Software | free to copy with its notice, `licences/4DOS.txt` |
+| `ZIP.EXE`, `UNZIP.EXE` | Info-ZIP | `licences/Info-ZIP.txt` |
+| `CHKDSK.EXE`, `DEFRAG.EXE`, `DISKCOPY.EXE` | Imre Leber, FreeDOS | GPL |
+| `EDIT.COM` | FreeDOS | GPL-2.0 |
+| `REPLACE.EXE` | Rene Ableidinger, FreeDOS | GPL-2.0 |
+| `EDLIN.EXE` | Gregory Pietsch, FreeDOS | GPL-2.0-or-later |
+| `FDISK.EXE` | Brian E. Reifsnyder, FreeDOS | GPL-2.0 |
+| `FORMAT.EXE` | FreeDOS | GPL-2.0 |
+| `DOSMID.EXE` | [Mateusz Viste](https://dosmid.sourceforge.net) | BSD 2-clause, `licences/DOSMid.txt` |
+| `HEXMEM16.EXE`, `HEXMEM32.EXE` | Jonathan Campbell, author of DOSBox-X | part of DOSBox-X |
+
+The source code of the FreeDOS programs is in the
+[FreeDOS repositories](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/index.html).
+
+The release archives leave out five programs that DOSBox-X itself includes:
+`DOS4GW.EXE` (Tenberry's DOS/4GW) is proprietary; for `MPXPLAY.EXE` and `EVAL.EXE`
+no permission to pass them on was found; `CDPLAY.EXE` and `SJGPLAY.ZIP` (SJGPLAY by
+Steve J. Gray) may be passed on only unchanged and not commercially. DOSBox-X works
+without them. `DOS32A.EXE`, a free replacement for DOS/4GW, is on drive Z:.

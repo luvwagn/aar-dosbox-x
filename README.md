@@ -1,7 +1,7 @@
 # DOSBox-X for AAR
 
 [DOSBox-X](https://github.com/joncampbell123/dosbox-x), the PC emulator for DOS
-and Windows 3.x and 9x, running on the ARM processor of an Amiga ARM card. The
+and Windows 3.x and 9x, running on the ARM processor of an MNT ZZ9000 card. The
 Amiga supplies the screen, keyboard, mouse, sound, files and network; the
 emulation itself runs on the card. It is an app for
 [AAR](https://github.com/BlitterStudio/aar) (Amiga ARM Runtime) and is made for

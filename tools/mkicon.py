@@ -361,7 +361,7 @@ def main():
 
     def script(title, art, im):
         return diskobject(WBPROJECT, art, default_tool="C:IconX", stack=STACK,
-                          tooltypes=[f"STACK={STACK}", f"WINDOW=CON:0/50//120/{title}/AUTO/CLOSE/WAIT"],
+                          tooltypes=[f"STACK={STACK}", f"WINDOW=CON:0/50//120/{title}/AUTO/CLOSE"],
                           glow=glowicon(*pair(im)))
 
     def document(im):

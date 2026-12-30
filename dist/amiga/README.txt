@@ -41,8 +41,9 @@ Keys and leaving
 Start script
   aar-run takes AUDIO=, MAXMEM= and NET for itself, the rest goes to
   DOSBox-X. Without MAXMEM DOSBox-X cannot get its memory. The script sets
-  "stack 32768" because aar-run needs it. Take out -nolog to see
-  DOSBox-X's messages (slower).
+  "stack 32768" because aar-run needs it. Messages go to
+  T:DOSBox-X.log and are shown only after an error. Take out -nolog to
+  have DOSBox-X's own messages there too (slower).
 
 Other drives
   mount d games              a drawer below this one

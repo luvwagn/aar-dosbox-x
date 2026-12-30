@@ -2,9 +2,17 @@
 ; Needs ZZ9000 firmware and drivers v3.0.0-rc3 or later (AAR API 0.7);
 ; v3.0.0-rc2 refuses the image.
 ; In a Shell, go to this drawer first (cd), then:  execute DOSBox-X
-; -nolog keeps DOSBox-X's log off the Shell (printing it there is slow); take
-; it out to see the log. Add -aarprof at the end of the aar-run line to write aarprof.txt (where the
+; Messages go to T:DOSBox-X.log and are shown only after an error. Take out
+; -nolog to have DOSBox-X's own log there too (slower).
+; Add -aarprof at the end of the aar-run line to write aarprof.txt (where the
 ; time went) when DOSBox-X quits.
 failat 21
 stack 32768
-aar-run dosbox-x-aar AUDIO=AHI MAXMEM=160 -nolog
+delete >NIL: T:DOSBox-X.log quiet
+aar-run >T:DOSBox-X.log dosbox-x-aar AUDIO=AHI MAXMEM=160 -nolog
+if warn
+  if exists T:DOSBox-X.log
+    type T:DOSBox-X.log
+  endif
+  ask "DOSBox-X ended with an error. Press Return."
+endif

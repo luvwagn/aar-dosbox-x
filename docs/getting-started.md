@@ -166,7 +166,8 @@ workbench window=true
   that it can stay open when a program changes the video mode. When a larger
   picture needs a new window, that one opens in the screen's corner.
 - While the mouse is captured the pointer is hidden, but it still moves over the Workbench. A
-  click outside the window goes to the Workbench, not to the DOS program.
+  click that lands outside the window goes to the Workbench and lets the mouse go: click in the
+  window and press Ctrl+F10 to go on.
 - The close gadget ends DOSBox-X.
 
 ## Disk images

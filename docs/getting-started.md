@@ -2,8 +2,8 @@
 
 ## What you need
 
-- An Amiga with an MNT ZZ9000 and AmigaOS 3.x. Only an Amiga 3000 (Zorro III)
-  has been tried so far.
+- An Amiga with an MNT ZZ9000 and AmigaOS 3.x. It has been used
+  mostly on an Amiga 3000, and parts of it were tested on an Amiga 4000.
 - ZZ9000 [firmware](https://github.com/BlitterStudio/zz9000-firmware/releases)
   and [drivers](https://github.com/BlitterStudio/zz9000-drivers/releases)
   **v3.0.0-rc3 or later**, both from the same release. Older ones refuse to
@@ -77,7 +77,8 @@ mount d DH1:Games
 
 These are the public programs this port was tested and tuned with. None of them
 is in the release archive; download them from their own pages. The numbers are
-from an Amiga 3000 with a ZZ9000.
+from an Amiga 3000 with a ZZ9000 whose ARM runs at the default clock, about
+667 MHz, except where noted.
 
 ### AARBENCH
 
@@ -100,7 +101,8 @@ doom -config max.cfg -timedemo demo3
 ```
 
 At the end Doom prints a number of "realtics". 74690 divided by it is the frame
-rate: 2650 to 2700 realtics, 28 fps, is normal here. `max.cfg` has the sound off.
+rate. Version 0.2 took 2650 to 2700 realtics here, 28 fps. With the ARM set to
+900 MHz, 0.2 reached 37.5 fps and 0.3.0 39.9. `max.cfg` has the sound off.
 To play Doom with sound, run `setup` in the same directory, choose Sound Blaster
 for music and effects (address 220, IRQ 7, DMA 1), and start `doom`.
 
@@ -112,7 +114,7 @@ quake +timedemo demo1 -nosound -nocdaudio
 ```
 
 The result appears in Quake's console at the end. The first part of the demo runs
-at 8 to 9 fps here, so give it a few minutes.
+at about 10 fps here, so give it a few minutes.
 
 `DOSBENCH.BAT` has a menu with all of them. Only Doom and Quake were used for
 this port, so the others are untested.

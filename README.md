@@ -7,7 +7,8 @@ emulation itself runs on the card. It is an app for
 [AAR](https://github.com/BlitterStudio/aar) (Amiga ARM Runtime) and is made for
 the MNT ZZ9000.
 
-**Status: preview.** It has been used on one Amiga 3000 with a ZZ9000 so far.
+**Status: preview.** It has been used mostly on one Amiga 3000 with a ZZ9000,
+and parts of it were tested on an Amiga 4000.
 Reports from other machines are welcome.
 
 ## What works
@@ -17,15 +18,18 @@ Reports from other machines are welcome.
 - Sound Blaster and FM music through AHI
 - Amiga drawers and volumes as DOS drives
 - Disk images on the ZZ9000's SD card, read by the card itself
+- A screen of its own, or a window on Workbench
 - An NE2000 network card that uses the Amiga's TCP/IP stack
 
-Measured on an Amiga 3000 with a ZZ9000 on 28 and 29 December 2026:
+Measured on an Amiga 3000 with a ZZ9000 in December 2026, at the ARM's default
+clock (about 667 MHz) except where noted:
 
 | | |
 |---|---|
-| Doom, timedemo demo3, sound off | 28 fps |
-| Doom, the same with music and effects | 25 fps |
-| Quake, first 127 frames of demo1 | 8.5 fps |
+| Doom, timedemo demo3, sound off, ARM set to 900 MHz (0.3.0) | 40 fps |
+| Doom, the same at the default clock (0.2) | 28 fps |
+| Doom, with music and effects (0.2) | 25 fps |
+| Quake, first 127 frames of demo1 | 10 fps |
 | Windows 98 SE, start to a complete desktop | about 1.5 minutes |
 
 ## Getting started

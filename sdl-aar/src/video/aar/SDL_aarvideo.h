@@ -5,6 +5,13 @@
 #include "video/SDL_sysvideo.h"
 #include <aar/app.h>
 
+typedef struct AAR_Frame
+{
+    void *page;               /* buffer this frame was copied to */
+    SDL_Rect rects[16];       /* clipped changes since the previous flip */
+    int count;                /* -1: the whole frame changed */
+} AAR_Frame;
+
 /* One AAR display per app: the window that owns the framebuffer. */
 typedef struct AAR_Display
 {
@@ -17,8 +24,8 @@ typedef struct AAR_Display
     int bytes_per_pixel;      /* of the shadow */
     int out_bpp;              /* of the AAR display */
     SDL_bool swap16;          /* AAR layout is big-endian RGB565: swap on copy */
-    SDL_Rect prev_rects[16];  /* rects of the previous update (the back buffer is one frame older) */
-    int prev_count;           /* -1: copy the whole frame next time */
+    AAR_Frame history[3];     /* the ZZ9000 can pan between three pages */
+    int next_frame;           /* slot accumulating updates for the next flip */
     SDL_bool async;           /* flips are queued with aar_display_flip_async */
     SDL_bool pending;         /* a queued flip has not been shown yet */
     SDL_bool dirty;           /* the shadow holds a frame that was not presented */
@@ -32,7 +39,6 @@ typedef struct AAR_Display
     int refused_w, refused_h; /* frame size that got no window (0: none refused) */
     Uint32 window_fmt;        /* AAR_FMT_* the platform copies to the window on the card (0: not known) */
     int ox, oy;               /* where the shadow sits on a larger display */
-    int clear_frames;         /* presents that clear the whole back buffer first */
     SDL_bool indexed;         /* the shadow is SDL_PIXELFORMAT_INDEX8 */
     SDL_bool clut;            /* ... and the AAR display is CLUT8 (else we expand) */
     SDL_bool pointer_hidden;  /* the open display was told to hide its pointer */

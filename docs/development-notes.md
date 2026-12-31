@@ -63,6 +63,14 @@ x87 in VFP registers took Quake from 3.2 to 8.4 fps.
 
 ## Pictures
 
+- **`workbench window`.** AAR gives a window only RGB565 or BGRA8888 surfaces. The SDL driver keeps the
+  8-bit framebuffer and converts changed rectangles through a 16-bit table while it copies them to the
+  surface (`expand_row16`). AAR copies the surface to the window on the card only when it has the
+  Workbench screen's pixel format, and shows that by giving it a second page: the driver tries 16-bit,
+  then 32-bit, and remembers which. Otherwise the 68k moves the pixels. AAR cannot place or size
+  the window, so it opens at 720x480 or more and stays open across mode changes. `AARSDL_NOWINDOW=1` acts
+  as a Workbench screen that refuses. The mouse sends movements, not positions, as on a screen
+  of its own: positions would stop at the screen's edge while a game has the mouse.
 - `skip unchanged lines`: writes to video memory mark 4 KB pages, and lines in unmarked pages are
   skipped. New code that writes to `vga.mem.linear` directly must call `VGA_TrackWriteAll()`. When a
   picture looks wrong, `=check` compares all the same and logs `SKIPLINES`.

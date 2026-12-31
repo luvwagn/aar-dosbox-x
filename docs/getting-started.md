@@ -148,6 +148,27 @@ In the start script, `aar-run` takes these words for itself:
 
 Everything else on the line goes to DOSBox-X.
 
+### In a window on Workbench
+
+DOSBox-X has a screen of its own. With this under `[sdl]` in `dosbox-x.conf` it
+opens in a window on the Workbench screen instead:
+
+```
+workbench window=true
+```
+
+**Help+F** (or F12+F) switches between the two while a program runs.
+
+- The Workbench screen needs 16 or more bits per pixel, and room for the picture.
+  Otherwise DOSBox-X uses its own screen.
+- A window is slower, because each changed pixel is converted from 256 colours.
+- The window is a little larger than most DOS pictures, with a black edge, so
+  that it can stay open when a program changes the video mode. When a larger
+  picture needs a new window, that one opens in the screen's corner.
+- While the mouse is captured the pointer is hidden, but it still moves over the Workbench. A
+  click outside the window goes to the Workbench, not to the DOS program.
+- The close gadget ends DOSBox-X.
+
 ## Disk images
 
 A disk image is fastest on the ZZ9000's SD card, where the card reads it without

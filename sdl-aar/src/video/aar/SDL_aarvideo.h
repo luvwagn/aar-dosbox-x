@@ -14,7 +14,8 @@ typedef struct AAR_Display
     void *shadow;             /* SDL draws here; copied to the AAR back buffer */
     int width, height, pitch; /* shadow geometry */
     Uint32 sdl_format;        /* SDL pixel format of the shadow */
-    int bytes_per_pixel;
+    int bytes_per_pixel;      /* of the shadow */
+    int out_bpp;              /* of the AAR display */
     SDL_bool swap16;          /* AAR layout is big-endian RGB565: swap on copy */
     SDL_Rect prev_rects[16];  /* rects of the previous update (the back buffer is one frame older) */
     int prev_count;           /* -1: copy the whole frame next time */
@@ -26,14 +27,18 @@ typedef struct AAR_Display
     Uint64 open_us, close_us;
     Uint64 copy_us, flip_us, palette_us; /* time in presents: copying, flipping, palette */
     Uint32 palette_sets;
-    Uint32 want_format;
-    int ox, oy;               /* where the shadow sits on a larger CLUT8 display */
-    int clear_frames;         /* presents that clear the whole back buffer first */       /* framebuffer format the app asked for (0: 32-bit) */
+    Uint32 want_format;       /* framebuffer format the app asked for (0: 32-bit) */
+    SDL_bool windowed;        /* the open display is a window on the Workbench screen */
+    int refused_w, refused_h; /* frame size that got no window (0: none refused) */
+    Uint32 window_fmt;        /* AAR_FMT_* the platform copies to the window on the card (0: not known) */
+    int ox, oy;               /* where the shadow sits on a larger display */
+    int clear_frames;         /* presents that clear the whole back buffer first */
     SDL_bool indexed;         /* the shadow is SDL_PIXELFORMAT_INDEX8 */
     SDL_bool clut;            /* ... and the AAR display is CLUT8 (else we expand) */
     SDL_bool pointer_hidden;  /* the open display was told to hide its pointer */
     Uint32 palette_version;   /* SDL palette version last sent / expanded */
     Uint32 lut[256];          /* INDEX8 on a 32-bit display: index -> BGRA8888 */
+    Uint16 lut16[256];        /* INDEX8 on a 16-bit display: index -> pixel in the display's layout */
 } AAR_Display;
 
 extern AAR_Display AAR_display;

@@ -35,6 +35,117 @@ static Uint32 aar_color(Uint8 r, Uint8 g, Uint8 b)
     return 0xFF000000u | ((Uint32)r << 16) | ((Uint32)g << 8) | b;
 }
 
+/* The pixel of a big-endian RGB565 display as 0xRRGGBB's top bits, at frame position x, y. */
+static Uint16 pixel565(const aar_surface *s, const SDL_Surface *surf, int x, int y)
+{
+    const Uint8 *p = (const Uint8 *)(s->front ? s->front : s->back) +
+                     (size_t)(y + ((int)s->height - surf->h) / 2) * s->pitch +
+                     (size_t)(x + ((int)s->width - surf->w) / 2) * 2u;
+    return (Uint16)((p[0] << 8) | p[1]);
+}
+
+/* The display in a window: 16-bit pixels from an 8-bit and from a 32-bit framebuffer. */
+static void windowed_test(SDL_Window *win)
+{
+    const SDL_Color colors[3] = { { 0, 0, 0, 255 }, { 255, 0, 0, 255 }, { 16, 132, 248, 255 } };
+    const SDL_Color green = { 0, 255, 0, 255 };
+    SDL_Rect box = { 7, 8, 5, 3 };   /* odd edges: the row converter's head and tail */
+    SDL_Surface *surf;
+    const aar_surface *s;
+    uint32_t id;
+    int x;
+
+    SDL_SetWindowSize(win, 640, 400);
+    CHECK(AARSDL_SetWindowed(win, SDL_TRUE) == 0, "SetWindowed");
+    surf = SDL_GetWindowSurface(win);
+    s = AARSDL_GetSurface();
+    CHECK(surf && s && AARSDL_IsWindowed(), "no window: %s", SDL_GetError());
+    if (!surf || !s) {
+        return;
+    }
+    id = s->id;
+    CHECK((s->caps & AAR_DISPCAP_WINDOW) && s->layout == AAR_LAYOUT_RGB565_BE, "window layout %u", (unsigned)s->layout);
+    CHECK(s->width == 720 && s->height == 480, "window %ux%u", (unsigned)s->width, (unsigned)s->height);
+    CHECK(SDL_BYTESPERPIXEL(surf->format->format) == 4, "32-bit framebuffer in the window");
+    fill(surf, 0, 0, 640, 400, 255, 0, 0);
+    fill(surf, box.x, box.y, box.w, box.h, 16, 132, 248);
+    CHECK(SDL_UpdateWindowSurface(win) == 0, "window update");
+    AARSDL_FlushDisplay();
+    s = AARSDL_GetSurface();
+    CHECK(pixel565(s, surf, 0, 0) == 0xF800 && pixel565(s, surf, 7, 8) == 0x143F, "32-bit in the window: %04x %04x",
+          pixel565(s, surf, 0, 0), pixel565(s, surf, 7, 8));
+
+    /* the 8-bit framebuffer keeps the window */
+    AARSDL_SetWindowFramebufferFormat(win, SDL_PIXELFORMAT_INDEX8);
+    surf = SDL_GetWindowSurface(win);
+    s = AARSDL_GetSurface();
+    CHECK(surf && surf->format->palette && s && s->id == id && AARSDL_IsWindowed(), "window not kept for INDEX8");
+    if (!surf || !surf->format->palette) {
+        return;
+    }
+    SDL_SetPaletteColors(surf->format->palette, colors, 0, 3);
+    SDL_FillRect(surf, NULL, 1);
+    CHECK(SDL_UpdateWindowSurface(win) == 0, "indexed window update");
+    AARSDL_FlushDisplay();
+    SDL_FillRect(surf, &box, 2);
+    CHECK(SDL_UpdateWindowSurfaceRects(win, &box, 1) == 0, "indexed window rectangle");
+    AARSDL_FlushDisplay();
+    s = AARSDL_GetSurface();
+    for (x = 0; x < 16; ++x) {
+        const Uint16 want = x >= box.x && x < box.x + box.w ? 0x143F : 0xF800;
+        CHECK(pixel565(s, surf, x, 9) == want, "indexed window pixel %d: %04x", x, pixel565(s, surf, x, 9));
+    }
+    CHECK(pixel565(s, surf, -1, 9) == 0 && pixel565(s, surf, 0, -1) == 0, "window border not black");
+    /* new colors, no new pixels: all of the frame changes, in both pages */
+    SDL_SetPaletteColors(surf->format->palette, &green, 1, 1);
+    for (x = 0; x < 2; ++x) {
+        CHECK(SDL_UpdateWindowSurfaceRects(win, &box, 1) == 0, "palette update");
+        AARSDL_FlushDisplay();
+        s = AARSDL_GetSurface();
+        CHECK(pixel565(s, surf, 639, 399) == 0x07E0 && pixel565(s, surf, 7, 8) == 0x143F, "new palette, page %d", x);
+    }
+
+    /* the pointer is hidden only while the mouse is captured */
+    SDL_ShowCursor(SDL_DISABLE);
+    CHECK(!AARSDL_PointerHidden(), "pointer hidden over the Workbench");
+    SDL_SetRelativeMouseMode(SDL_TRUE);
+    CHECK(AARSDL_PointerHidden(), "pointer shown while captured");
+    SDL_SetRelativeMouseMode(SDL_FALSE);
+    CHECK(!AARSDL_PointerHidden(), "pointer still hidden");
+    SDL_ShowCursor(SDL_ENABLE);
+
+    /* a larger frame gets a new window, a smaller one keeps that */
+    SDL_SetWindowSize(win, 800, 600);
+    surf = SDL_GetWindowSurface(win);
+    s = AARSDL_GetSurface();
+    CHECK(surf && s && s->width == 800 && s->height == 600 && AARSDL_IsWindowed(), "larger window");
+    SDL_SetWindowSize(win, 640, 400);
+    surf = SDL_GetWindowSurface(win);
+    s = AARSDL_GetSurface();
+    CHECK(surf && s && s->width == 800 && AARSDL_IsWindowed(), "smaller frame in the window");
+
+    /* a Workbench screen that cannot take it: its own 8-bit screen, kept as ever */
+    SDL_setenv("AARSDL_NOWINDOW", "1", 1);
+    AARSDL_SetWindowed(win, SDL_FALSE);
+    surf = SDL_GetWindowSurface(win);
+    AARSDL_SetWindowed(win, SDL_TRUE);
+    surf = SDL_GetWindowSurface(win);
+    s = AARSDL_GetSurface();
+    CHECK(surf && s && s->layout == AAR_LAYOUT_CLUT8 && !AARSDL_IsWindowed(), "refused window");
+    id = s ? s->id : 0;
+    SDL_SetWindowSize(win, 720, 400);
+    surf = SDL_GetWindowSurface(win);
+    s = AARSDL_GetSurface();
+    CHECK(surf && s && s->id == id, "screen not kept after a refused window");
+    SDL_setenv("AARSDL_NOWINDOW", "", 1);
+
+    /* and back to a screen of its own */
+    AARSDL_SetWindowed(win, SDL_FALSE);
+    surf = SDL_GetWindowSurface(win);
+    s = AARSDL_GetSurface();
+    CHECK(surf && s && s->layout == AAR_LAYOUT_CLUT8 && !AARSDL_IsWindowed(), "back to a screen");
+}
+
 int aar_main(int argc, char **argv)
 {
     SDL_Window *win;
@@ -204,6 +315,8 @@ int aar_main(int argc, char **argv)
     CHECK(AARSDL_SetWindowFramebufferFormat(win, 0) == 0, "back to 32-bit");
     surf = SDL_GetWindowSurface(win);
     CHECK(surf && SDL_BYTESPERPIXEL(surf->format->format) == 4, "32-bit surface again");
+
+    windowed_test(win);
 
     SDL_DestroyWindow(win);
     CHECK(AARSDL_GetSurface() == NULL, "display still open after SDL_DestroyWindow");

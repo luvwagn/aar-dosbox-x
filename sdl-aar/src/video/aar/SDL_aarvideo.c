@@ -36,6 +36,11 @@ static int AAR_SetRelativeMouseMode(SDL_bool enabled)
 
 static int AAR_ShowCursor(SDL_Cursor *cursor)
 {
+    /* The Amiga shows the active window's pointer everywhere on the screen: with
+     * the display in a window, hiding it is only right while the mouse is captured. */
+    if (!cursor && AAR_display.open && AAR_display.windowed && !SDL_GetMouse()->relative_mode) {
+        cursor = SDL_GetMouse()->def_cursor;
+    }
     AARSDL_TRACE("pointer %s (display %s)\n", cursor ? "shown" : "hidden",
                  AAR_display.open ? "open" : "closed");
     if (AAR_display.open) {

@@ -64,6 +64,14 @@ extern void AARSDL_PumpDisplay(void);
  * for the default 32-bit one. A change makes SDL create the surface again. */
 extern int AARSDL_SetWindowFramebufferFormat(SDL_Window *window, Uint32 format);
 
+/* Show the display in a window on the Workbench screen (SDL_TRUE) or on a screen
+ * of its own (SDL_FALSE, the default) from the next SDL_GetWindowSurface on. A
+ * Workbench screen that cannot take it (fewer than 16 bits per pixel, or too
+ * small) leaves it on its own screen: AARSDL_IsWindowed says what is open. Call
+ * after SDL_Init; window may be NULL when there is none yet. */
+extern int AARSDL_SetWindowed(SDL_Window *window, SDL_bool windowed);
+extern SDL_bool AARSDL_IsWindowed(void);
+
 /* Wait until every frame handed to SDL is on screen (no flip pending). */
 extern void AARSDL_FlushDisplay(void);
 extern void AARSDL_GetDisplayStats(Uint32 *presented, Uint32 *dropped);

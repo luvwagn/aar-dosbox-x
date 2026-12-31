@@ -222,6 +222,40 @@ int aar_main(int argc, char **argv)
     CHECK(pixel_at(s, s->front, 120, 105) == aar_color(0, 0, 255), "frame 3 lost the strip");
     CHECK(pixel_at(s, s->front, 15, 25) == aar_color(0, 255, 0), "frame 3 lost the box");
 
+    /* Frames 4 to 23: rectangles that cover the ones before in part, in whole and
+     * not at all; every frame must be the framebuffer, pixel for pixel. */
+    {
+        int n, x, y, bad = 0;
+        for (n = 0; n < 20; ++n) {
+            SDL_Rect r[2];
+            r[0].x = (n % 3) * 20;
+            r[0].y = (n * 37) % 120;
+            r[0].w = W - 2 * r[0].x;
+            r[0].h = 10 + (n * 13) % 50;
+            r[1].x = 0;
+            r[1].y = (n * 23) % 150 + 20;
+            r[1].w = n % 4 ? W : 100;
+            r[1].h = 5 + n;
+            fill(surf, r[0].x, r[0].y, r[0].w, r[0].h, (Uint8)(n * 12), 50, 9);
+            fill(surf, r[1].x, r[1].y, r[1].w, r[1].h, 7, (Uint8)(n * 11), 80);
+            CHECK(SDL_UpdateWindowSurfaceRects(win, r, 2) == 0, "overlap update %d", n);
+            AARSDL_FlushDisplay();
+            s = AARSDL_GetSurface();
+            for (y = 0; y < H; ++y) {
+                const Uint32 *row = (const Uint32 *)((const Uint8 *)surf->pixels + (size_t)y * (size_t)surf->pitch);
+                for (x = 0; x < W; ++x) {
+                    bad += (row[x] ^ pixel_at(s, s->front, x, y)) & 0xFFFFFFu ? 1 : 0;
+                }
+            }
+        }
+        CHECK(bad == 0, "overlapping updates: %d wrong pixels", bad);
+        fill(surf, 0, 0, W, H, 255, 0, 0);
+        fill(surf, 200, 150, 5, 5, 255, 255, 255);
+        CHECK(SDL_UpdateWindowSurface(win) == 0, "after the overlapping updates");
+        AARSDL_FlushDisplay();
+        s = AARSDL_GetSurface();
+    }
+
     /* Async: updates handed over while a flip is pending are folded, and the
      * newest content still reaches the screen once the flip is done. */
     if (async) {

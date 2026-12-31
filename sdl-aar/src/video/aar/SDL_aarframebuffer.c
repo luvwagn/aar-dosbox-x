@@ -540,6 +540,38 @@ static SDL_bool clip_rect(const SDL_Rect *in, SDL_Rect *out)
     return SDL_IntersectRect(in, &all, out);
 }
 
+/* Copy a rectangle of the previous update, without the rows that this update's
+ * rectangles are about to copy: a program that draws all of its picture in
+ * every frame would have each line copied, or converted, twice. */
+static void copy_previous(const SDL_Rect *prev, const SDL_Rect *rects, int numrects, Uint8 *dst)
+{
+    const int end = prev->y + prev->h;
+    int y = prev->y;
+
+    while (y < end) {
+        SDL_Rect part = { prev->x, y, prev->w, end - y };
+        int covered = y, i;
+
+        for (i = 0; i < numrects; ++i) {
+            const SDL_Rect *c = &rects[i];
+            if (c->w <= 0 || c->h <= 0 || c->x > prev->x || c->x + c->w < prev->x + prev->w) {
+                continue;
+            }
+            if (c->y <= y) {
+                covered = SDL_max(covered, c->y + c->h);
+            } else if (c->y < part.y + part.h) {
+                part.h = c->y - part.y;
+            }
+        }
+        if (covered > y) {
+            y = covered;
+            continue;
+        }
+        copy_rect(&part, dst);
+        y += part.h;
+    }
+}
+
 /* Is the back buffer ours to draw? Collects a finished async flip. */
 static int flip_done(void)
 {
@@ -630,7 +662,7 @@ static int present(const SDL_Rect *rects, int numrects)
         copy_rect(&all, dst);
     } else {
         for (i = 0; i < AAR_display.prev_count; ++i) {
-            copy_rect(&AAR_display.prev_rects[i], dst);
+            copy_previous(&AAR_display.prev_rects[i], rects, numrects, dst);
         }
         for (i = 0; i < numrects; ++i) {
             if (clip_rect(&rects[i], &r)) {

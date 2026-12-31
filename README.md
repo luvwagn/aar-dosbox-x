@@ -102,6 +102,11 @@ Open an issue here, not at DOSBox-X: this port has its own changes. Say which
 Amiga, which ZZ9000 firmware and which release you use, and attach the log (take
 `-nolog` out of the start script to see it).
 
+## Contributing
+
+Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says which repository
+and branch to use: `main` here, or `aar-main-ai` in the DOSBox-X fork.
+
 ## Credits and licence
 
 DOSBox-X is by the DOSBox-X team, based on DOSBox by the DOSBox team. AAR and the

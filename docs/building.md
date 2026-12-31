@@ -202,9 +202,10 @@ falls behind real time.
 `upstream/dosbox-x` is the `aar-main-ai` branch of
 [github.com/luvwagn/dosbox-x](https://github.com/luvwagn/dosbox-x): upstream's
 `main-ai` branch plus this port's changes. (`aar` is the first port, on an older
-release; this repository's `main` branch builds it.)
+release, and is no longer used.)
 
-To change DOSBox-X: edit and commit in `upstream/dosbox-x`, push the commit to
+To send a change as a pull request, see [CONTRIBUTING.md](../CONTRIBUTING.md). With
+write access to the fork: edit and commit in `upstream/dosbox-x`, push the commit to
 the fork, then commit the new submodule pointer here.
 
 ```sh

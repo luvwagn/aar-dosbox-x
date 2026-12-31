@@ -37,6 +37,14 @@
  * a restart of SDL's video clears. */
 static SDL_bool want_window;
 
+/* What the last display opened was, for -aarstats. */
+static char opened_as[80] = "none";
+
+const char *AARSDL_DisplayNote(void)
+{
+    return opened_as;
+}
+
 static void close_display(void)
 {
     if (AAR_display.open) {
@@ -397,6 +405,9 @@ int AAR_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format, void 
 
     AAR_display.surface = surface;
     AAR_display.open = SDL_TRUE;
+    SDL_snprintf(opened_as, sizeof opened_as, "%s %ux%u layout %u, %s, caps %#x", windowed ? "window" : "screen",
+                 (unsigned)surface.width, (unsigned)surface.height, (unsigned)surface.layout,
+                 surface.back ? "two pages" : "one page", (unsigned)surface.caps);
     AAR_display.window = window;
     AAR_display.width = w;
     AAR_display.height = h;
@@ -456,16 +467,35 @@ static SDL_INLINE Uint16 pack16(uint32_t layout, Uint32 rgb)
 }
 
 /* A row of palette indices to 16-bit pixels, two to a store: the card's memory
- * takes a store of 32 bits as fast as one of 16. */
-static void expand_row16(Uint16 *d, const Uint8 *s, int n, const Uint16 *lut)
+ * takes a store of 32 bits as fast as one of 16. Modes of 320 pixels arrive
+ * with each pixel doubled: such a pair is one look-up in lut2. */
+static void expand_row16(Uint16 *d, const Uint8 *s, int n, const Uint16 *lut, const Uint32 *lut2)
 {
     if (n > 0 && ((size_t)d & 2)) {
         *d++ = lut[*s++];
         --n;
     }
-    for (; n >= 4; n -= 4, s += 4, d += 4) {
-        ((Uint32 *)d)[0] = lut[s[0]] | ((Uint32)lut[s[1]] << 16);
-        ((Uint32 *)d)[1] = lut[s[2]] | ((Uint32)lut[s[3]] << 16);
+    for (; n >= 8; n -= 8, s += 8, d += 8) {
+        Uint32 *q = (Uint32 *)d;
+        Uint32 v[2];
+
+        SDL_memcpy(v, s, 8);
+#ifdef __GNUC__
+        __builtin_prefetch(s + 96);
+#endif
+        if ((((v[0] ^ (v[0] >> 8)) | (v[1] ^ (v[1] >> 8))) & 0x00FF00FFu) == 0) {
+            const Uint32 a = lut2[v[0] & 0xFFu], b = lut2[v[0] >> 24];
+            const Uint32 c = lut2[v[1] & 0xFFu], e = lut2[v[1] >> 24];
+            q[0] = a;
+            q[1] = b;
+            q[2] = c;
+            q[3] = e;
+        } else {
+            q[0] = lut[v[0] & 0xFFu] | ((Uint32)lut[(v[0] >> 8) & 0xFFu] << 16);
+            q[1] = lut[(v[0] >> 16) & 0xFFu] | ((Uint32)lut[v[0] >> 24] << 16);
+            q[2] = lut[v[1] & 0xFFu] | ((Uint32)lut[(v[1] >> 8) & 0xFFu] << 16);
+            q[3] = lut[(v[1] >> 16) & 0xFFu] | ((Uint32)lut[v[1] >> 24] << 16);
+        }
     }
     while (n-- > 0) {
         *d++ = lut[*s++];
@@ -489,7 +519,7 @@ static void copy_rect(const SDL_Rect *r, Uint8 *dst_base)
         const uint32_t layout = AAR_display.surface.layout;
         for (y = 0; y < r->h; ++y) {
             if (AAR_display.indexed) {
-                expand_row16((Uint16 *)dst, src, r->w, AAR_display.lut16);
+                expand_row16((Uint16 *)dst, src, r->w, AAR_display.lut16, AAR_display.lut32);
             } else {
                 const Uint32 *s = (const Uint32 *)src;
                 Uint16 *d = (Uint16 *)dst;
@@ -613,6 +643,7 @@ static SDL_bool sync_palette(void)
         rgb[i] = ((Uint32)c.r << 16) | ((Uint32)c.g << 8) | c.b;
         AAR_display.lut[i] = 0xFF000000u | rgb[i];  /* BGRA8888 bytes = 0xAARRGGBB */
         AAR_display.lut16[i] = pack16(AAR_display.surface.layout, rgb[i]);
+        AAR_display.lut32[i] = AAR_display.lut16[i] * 0x10001u;
     }
     if (AAR_display.clut) {
         const Uint64 t0 = aar_time_us();

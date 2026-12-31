@@ -89,6 +89,13 @@ static void print_code_stats(void)
     std::fprintf(stderr, "aarpc-sched: mode=%d idle_us=%llu busy_us=%llu cuts=%llu lost_ms=%llu cycles=%lld\n", aarpc_sched.mode,
                  (unsigned long long)aarpc_sched.sleep_idle_us, (unsigned long long)aarpc_sched.sleep_busy_us,
                  (unsigned long long)aarpc_sched.cuts, (unsigned long long)aarpc_sched.lost_ms, (long long)aarpc_sched.cycles);
+    Uint32 presented = 0, dropped = 0, palette_sets = 0;
+    Uint64 copy_us = 0, flip_us = 0, palette_us = 0;
+    AARSDL_GetDisplayStats(&presented, &dropped);
+    AARSDL_GetPresentStats(&copy_us, &flip_us, &palette_us, &palette_sets);
+    std::fprintf(stderr, "aarpc-display: %s; shown=%u folded=%u copy_us=%llu flip_us=%llu palettes=%u\n", AARSDL_DisplayNote(),
+                 (unsigned)presented, (unsigned)dropped, (unsigned long long)copy_us, (unsigned long long)flip_us,
+                 (unsigned)palette_sets);
     if (aarpc_audio.frames)
         std::fprintf(stderr, "aarpc-audio: frames=%llu gaps=%llu gap_frames=%llu dropped=%llu\n",
                      (unsigned long long)aarpc_audio.frames, (unsigned long long)aarpc_audio.gaps,

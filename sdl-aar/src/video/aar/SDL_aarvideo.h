@@ -39,6 +39,7 @@ typedef struct AAR_Display
     Uint32 palette_version;   /* SDL palette version last sent / expanded */
     Uint32 lut[256];          /* INDEX8 on a 32-bit display: index -> BGRA8888 */
     Uint16 lut16[256];        /* INDEX8 on a 16-bit display: index -> pixel in the display's layout */
+    Uint32 lut32[256];        /* ... and the same pixel twice */
 } AAR_Display;
 
 extern AAR_Display AAR_display;

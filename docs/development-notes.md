@@ -69,7 +69,9 @@ x87 in VFP registers took Quake from 3.2 to 8.4 fps.
   Workbench screen's pixel format, and shows that by giving it a second page: the driver tries 16-bit,
   then 32-bit, and remembers which. Otherwise the 68k moves the pixels. AAR cannot place or size
   the window, so it opens at 720x480 or more and stays open across mode changes. `AARSDL_NOWINDOW=1` acts
-  as a Workbench screen that refuses. The mouse sends movements, not positions, as on a screen
+  as a Workbench screen that refuses. On the A3000 Doom's
+  timedemo ran at 27.1 fps in a window and 28.0 on its own screen (two runs each, no sound), 2.4 against 0.6 ms
+  of copying per frame. `-aarstats` says what was opened (`aarpc-display`). The mouse sends movements, not positions, as on a screen
   of its own: positions would stop at the screen's edge while a game has the mouse.
 - `skip unchanged lines`: writes to video memory mark 4 KB pages, and lines in unmarked pages are
   skipped. New code that writes to `vga.mem.linear` directly must call `VGA_TrackWriteAll()`. When a

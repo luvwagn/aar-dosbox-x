@@ -71,6 +71,8 @@ extern int AARSDL_SetWindowFramebufferFormat(SDL_Window *window, Uint32 format);
  * after SDL_Init; window may be NULL when there is none yet. */
 extern int AARSDL_SetWindowed(SDL_Window *window, SDL_bool windowed);
 extern SDL_bool AARSDL_IsWindowed(void);
+/* The last display opened, in words: window or screen, size, layout, pages. */
+extern const char *AARSDL_DisplayNote(void);
 
 /* Wait until every frame handed to SDL is on screen (no flip pending). */
 extern void AARSDL_FlushDisplay(void);

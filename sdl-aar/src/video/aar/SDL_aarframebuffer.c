@@ -5,14 +5,14 @@
  * but an AAR display swaps its front and back buffers on every flip. So
  * SDL draws into a private shadow buffer, and each update copies the
  * changed rectangles into the AAR back buffer, flips, and refreshes the
- * buffer pointers. The back buffer is one frame older than the front, so
- * the rectangles of the previous update are copied as well.
+ * buffer pointers. A panned display can rotate through three pages. Copy
+ * all changes since the last time this particular page was drawn.
  *
  * Flips are queued with aar_display_flip_async when the display grants
  * AAR_DISPCAP_ASYNC, so an update never waits for scanout: a waiting flip
  * on the ZZ9000 costs a whole frame (about 16 ms), which DOSBox-X's
  * cycles=max counts as CPU time. While a flip is still pending, an update
- * only marks the shadow dirty; AARSDL_PumpDisplay (called from event
+ * queues its rectangles; AARSDL_PumpDisplay (called from event
  * pumping and SDL_Delay) presents the newest frame once the flip is done.
  * AARSDL_DISPLAY=sync forces waiting flips, =latest opens in latest mode.
  *
@@ -58,7 +58,6 @@ static void close_display(void)
     AAR_display.shadow = NULL;
     AAR_display.window = NULL;
     AAR_display.windowed = SDL_FALSE;
-    AAR_display.prev_count = -1;
 }
 
 /* SDL pixel format for the memory layout the AAR display granted. */
@@ -244,9 +243,8 @@ static void canvas_size(int w, int h, int *cw, int *ch)
 }
 
 /* A new INDEX8 framebuffer that fits the open CLUT8 display, or any
- * framebuffer that fits the open window, keeps it: the
- * shadow is replaced and centred, and the next two presents clear the whole
- * display (both buffers) around it. */
+ * framebuffer that fits the open window, keeps it. The new shadow invalidates
+ * every page, including the border around the old picture. */
 static SDL_bool reuse_canvas(SDL_Window *window, int w, int h)
 {
     const SDL_bool indexed = AAR_display.want_format == SDL_PIXELFORMAT_INDEX8;
@@ -283,8 +281,7 @@ static SDL_bool reuse_canvas(SDL_Window *window, int w, int h)
     AAR_display.pitch = pitch;
     AAR_display.ox = ((int)AAR_display.surface.width - w) / 2;
     AAR_display.oy = ((int)AAR_display.surface.height - h) / 2;
-    AAR_display.prev_count = -1;
-    AAR_display.clear_frames = 2;
+    SDL_zero(AAR_display.history);
     AAR_display.dirty = SDL_FALSE;
     AAR_display.palette_version = 0;  /* a new surface has a new palette */
     AAR_display.reuses++;
@@ -418,13 +415,12 @@ int AAR_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format, void 
     AAR_display.out_bpp = surface.layout == AAR_LAYOUT_CLUT8 ? 1 :
                           (surface.layout == AAR_LAYOUT_BGRA8888 || surface.layout == AAR_LAYOUT_RGBA8888) ? 4 : 2;
     AAR_display.pitch = (w * AAR_display.bytes_per_pixel + 15) & ~15;
-    AAR_display.prev_count = -1;
+    SDL_zero(AAR_display.history);
     AAR_display.ox = ((int)surface.width - w) / 2;
     AAR_display.oy = ((int)surface.height - h) / 2;
     if (AAR_display.ox < 0 || AAR_display.oy < 0) {
         AAR_display.ox = AAR_display.oy = 0;
     }
-    AAR_display.clear_frames = (AAR_display.ox || AAR_display.oy) ? 2 : 0;
     AAR_display.async = (surface.caps & AAR_DISPCAP_ASYNC) != 0 &&
                         (surface.caps & AAR_DISPCAP_LATEST) == 0 &&
                         !(mode && SDL_strcmp(mode, "sync") == 0);
@@ -563,34 +559,62 @@ static void copy_rect(const SDL_Rect *r, Uint8 *dst_base)
     }
 }
 
-/* Clip a rectangle to the display; returns SDL_FALSE when nothing is left. */
-static SDL_bool clip_rect(const SDL_Rect *in, SDL_Rect *out)
+/* Age zero holds the next flip's changes. Keep the oldest page pointer
+ * in that slot until we know whether the page is coming back this flip. */
+static AAR_Frame *frame_ago(int age)
 {
-    const SDL_Rect all = { 0, 0, AAR_display.width, AAR_display.height };
-    return SDL_IntersectRect(in, &all, out);
+    const int size = (int)SDL_arraysize(AAR_display.history);
+    return &AAR_display.history[(AAR_display.next_frame + size - age) % size];
 }
 
-/* Copy a rectangle of the previous update, without the rows that this update's
- * rectangles are about to copy: a program that draws all of its picture in
- * every frame would have each line copied, or converted, twice. */
-static void copy_previous(const SDL_Rect *prev, const SDL_Rect *rects, int numrects, Uint8 *dst)
+/* SDL can reuse the caller's rectangles as soon as the update returns. */
+static void queue_rects(const SDL_Rect *rects, int n)
 {
-    const int end = prev->y + prev->h;
-    int y = prev->y;
+    AAR_Frame *frame = frame_ago(0);
+    const SDL_Rect all = { 0, 0, AAR_display.width, AAR_display.height };
+    int i;
+
+    if (frame->count < 0) {
+        return;
+    }
+    if (!rects || n <= 0 || n > (int)SDL_arraysize(frame->rects) - frame->count) {
+        frame->count = -1;
+        return;
+    }
+    for (i = 0; i < n; ++i) {
+        SDL_Rect *r = &frame->rects[frame->count];
+        if (SDL_IntersectRect(&rects[i], &all, r)) {
+            if (r->w == all.w && r->h == all.h) {
+                frame->count = -1;
+                return;
+            }
+            ++frame->count;
+        }
+    }
+}
+
+/* Skip rows covered by a later rectangle. All copies read the same shadow. */
+static void copy_uncovered(const SDL_Rect *rect, int age, int first, Uint8 *dst)
+{
+    const int end = rect->y + rect->h;
+    int y = rect->y;
 
     while (y < end) {
-        SDL_Rect part = { prev->x, y, prev->w, end - y };
-        int covered = y, i;
+        SDL_Rect part = { rect->x, y, rect->w, end - y };
+        int covered = y, a, i;
 
-        for (i = 0; i < numrects; ++i) {
-            const SDL_Rect *c = &rects[i];
-            if (c->w <= 0 || c->h <= 0 || c->x > prev->x || c->x + c->w < prev->x + prev->w) {
-                continue;
-            }
-            if (c->y <= y) {
-                covered = SDL_max(covered, c->y + c->h);
-            } else if (c->y < part.y + part.h) {
-                part.h = c->y - part.y;
+        for (a = age; a >= 0; --a) {
+            const AAR_Frame *frame = frame_ago(a);
+            for (i = a == age ? first : 0; i < frame->count; ++i) {
+                const SDL_Rect *c = &frame->rects[i];
+                if (c->x > rect->x || c->x + c->w < rect->x + rect->w) {
+                    continue;
+                }
+                if (c->y <= y) {
+                    covered = SDL_max(covered, c->y + c->h);
+                } else if (c->y < part.y + part.h) {
+                    part.h = c->y - part.y;
+                }
             }
         }
         if (covered > y) {
@@ -658,14 +682,45 @@ static SDL_bool sync_palette(void)
     return SDL_TRUE;
 }
 
-/* Copy the shadow (rects, or all of it when rects is NULL) and flip. */
-static int present(const SDL_Rect *rects, int numrects)
+static void update_page(Uint8 *dst)
 {
-    Uint8 *dst;
-    int i, rc;
-    SDL_Rect r;
+    const int size = (int)SDL_arraysize(AAR_display.history);
     const SDL_Rect all = { 0, 0, AAR_display.width, AAR_display.height };
     SDL_bool whole = SDL_FALSE;
+    int age, i;
+
+    for (age = 1; age <= size; ++age) {
+        if (frame_ago(age - 1)->count < 0) {
+            whole = SDL_TRUE;
+        }
+        if (frame_ago(age)->page == dst) {
+            break;
+        }
+    }
+    if (age > size) {
+        /* Unknown page, or a new shadow on a reused canvas. */
+        if (AAR_display.surface.width > (Uint32)all.w || AAR_display.surface.height > (Uint32)all.h) {
+            SDL_memset(dst, 0, (size_t)AAR_display.surface.pitch * AAR_display.surface.height);
+        }
+        whole = SDL_TRUE;
+    }
+    if (whole) {
+        copy_rect(&all, dst);
+        return;
+    }
+    while (age > 0) {
+        const AAR_Frame *frame = frame_ago(--age);
+        for (i = 0; i < frame->count; ++i) {
+            copy_uncovered(&frame->rects[i], age, i + 1, dst);
+        }
+    }
+}
+
+static int present(void)
+{
+    AAR_Frame *frame = frame_ago(0);
+    Uint8 *dst;
+    int rc;
     Uint64 t_copy, t_flip;
 
     dst = (Uint8 *)(AAR_display.surface.back ? AAR_display.surface.back : AAR_display.surface.front);
@@ -673,48 +728,14 @@ static int present(const SDL_Rect *rects, int numrects)
         return SDL_SetError("AAR: display has no drawable buffer");
     }
     if (AAR_display.indexed && sync_palette()) {
-        rects = NULL;  /* new colors: without a palette every pixel changes */
-    }
-    if (AAR_display.clear_frames > 0) {
-        /* a smaller frame on a kept display: clear around it in both buffers */
-        SDL_memset(dst, 0, (size_t)AAR_display.surface.pitch * AAR_display.surface.height);
-        AAR_display.clear_frames--;
-        rects = NULL;
+        frame->count = -1;  /* new colors: without a palette every pixel changes */
     }
 
     t_copy = aar_time_us();
-    /* Copy the whole frame when the old buffer contents are unknown, or when
-     * there are too many rectangles to remember for the next update. */
-    if (!rects || AAR_display.prev_count < 0 || numrects <= 0 ||
-        numrects > (int)SDL_arraysize(AAR_display.prev_rects)) {
-        whole = SDL_TRUE;
-    }
-    if (whole) {
-        copy_rect(&all, dst);
-    } else {
-        for (i = 0; i < AAR_display.prev_count; ++i) {
-            copy_previous(&AAR_display.prev_rects[i], rects, numrects, dst);
-        }
-        for (i = 0; i < numrects; ++i) {
-            if (clip_rect(&rects[i], &r)) {
-                copy_rect(&r, dst);
-            }
-        }
-    }
-
-    /* Remember this update's rectangles for the next one. */
-    if (whole || !AAR_display.surface.back) {
-        AAR_display.prev_count = AAR_display.surface.back ? 1 : 0;
-        AAR_display.prev_rects[0] = all;
-    } else {
-        AAR_display.prev_count = 0;
-        for (i = 0; i < numrects; ++i) {
-            if (clip_rect(&rects[i], &r)) {
-                AAR_display.prev_rects[AAR_display.prev_count++] = r;
-            }
-        }
-    }
-
+    update_page(dst);
+    frame->page = dst;
+    AAR_display.next_frame = (AAR_display.next_frame + 1) % (int)SDL_arraysize(AAR_display.history);
+    frame_ago(0)->count = 0;
     AAR_display.dirty = SDL_FALSE;
     ++AAR_display.presented;
     t_flip = aar_time_us();
@@ -821,27 +842,26 @@ int AAR_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect *rects
     }
 
     dump_frame(window);
+    queue_rects(rects, numrects);
     rc = flip_done();
     if (rc < 0) {
         return SDL_SetError("AAR: flip state failed: %d", rc);
     }
     if (rc == 0) {
-        /* The last frame is still on its way: show this one when it is done.
-         * Its rectangles are lost, so that later present copies everything. */
+        /* The last frame is still on its way: show this one when it is done. */
         if (AAR_display.dirty) {
             ++AAR_display.dropped;
         }
         AAR_display.dirty = SDL_TRUE;
-        AAR_display.prev_count = -1;
         return 0;
     }
-    return present(AAR_display.dirty ? NULL : rects, numrects);
+    return present();
 }
 
 void AARSDL_PumpDisplay(void)
 {
     if (AAR_display.open && AAR_display.dirty && flip_done() == 1) {
-        (void)present(NULL, 0);
+        (void)present();
     }
 }
 
@@ -856,7 +876,7 @@ void AARSDL_FlushDisplay(void)
             aar_yield();
             continue;
         }
-        if (!AAR_display.dirty || present(NULL, 0) < 0) {
+        if (!AAR_display.dirty || present() < 0) {
             return;
         }
     }

@@ -123,7 +123,6 @@ static int AAR_VideoInit(_THIS)
     SDL_SetDefaultCursor(AAR_CreateDefaultCursor());
 
     SDL_zero(AAR_display);
-    AAR_display.prev_count = -1;
     return 0;
 }
 

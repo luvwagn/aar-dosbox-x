@@ -44,6 +44,100 @@ static Uint16 pixel565(const aar_surface *s, const SDL_Surface *surf, int x, int
     return (Uint16)((p[0] << 8) | p[1]);
 }
 
+/* Wait for the flips, then compare the whole CLUT8 display: the 8-bit
+ * framebuffer in the middle, index 0 around it. */
+static void check_display(const SDL_Surface *surf, const char *what, int n)
+{
+    const aar_surface *s;
+    int ox, oy, x, y;
+
+    AARSDL_FlushDisplay();
+    s = AARSDL_GetSurface();
+    ox = ((int)s->width - surf->w) / 2;
+    oy = ((int)s->height - surf->h) / 2;
+    for (y = 0; y < (int)s->height; ++y) {
+        const Uint8 *row = (const Uint8 *)s->front + (size_t)y * s->pitch;
+        const Uint8 *src = y >= oy && y < oy + surf->h ?
+                           (const Uint8 *)surf->pixels + (size_t)(y - oy) * surf->pitch : NULL;
+        for (x = 0; x < (int)s->width; ++x) {
+            const Uint8 want = src && x >= ox && x < ox + surf->w ? src[x - ox] : 0;
+            if (row[x] != want) {
+                CHECK(0, "%s %d: pixel %d,%d is %u, not %u", what, n, x, y, row[x], want);
+                return;
+            }
+        }
+    }
+}
+
+/* Change a box and report it through the caller's one rectangle. */
+static void update_box(SDL_Window *win, SDL_Surface *surf, SDL_Rect *r, int x, int y, int w)
+{
+    r->x = x;
+    r->y = y;
+    r->w = w;
+    r->h = 2;
+    SDL_FillRect(surf, r, 1);
+    CHECK(SDL_UpdateWindowSurfaceRects(win, r, 1) == 0, "box %d,%d: %s", x, y, SDL_GetError());
+}
+
+/* Rectangle updates on every page of a CLUT8 display. A ZZ9000 that pans cycles
+ * through three, so what one update changes must also reach the other two, and
+ * a new, smaller frame needs a clear border on all of them. */
+static void pages_test(SDL_Window *win, SDL_bool async)
+{
+    const aar_surface *s;
+    SDL_Surface *surf;
+    SDL_Rect r;
+    int i, n;
+
+    /* leave a picture on every page where the smaller frame's border will be */
+    SDL_SetWindowSize(win, 640, 480);
+    surf = SDL_GetWindowSurface(win);
+    s = AARSDL_GetSurface();
+    if (!surf || !surf->format->palette || !s || s->layout != AAR_LAYOUT_CLUT8) {
+        CHECK(0, "no CLUT8 display for the page test");
+        return;
+    }
+    for (i = 0; i < 3; ++i) {
+        SDL_FillRect(surf, NULL, 1);
+        CHECK(SDL_UpdateWindowSurface(win) == 0, "old frame %d", i);
+        AARSDL_FlushDisplay();
+    }
+    SDL_SetWindowSize(win, 320, 200);
+    surf = SDL_GetWindowSurface(win);
+    if (!surf || !surf->format->palette) {
+        CHECK(0, "no smaller 8-bit surface");
+        return;
+    }
+    SDL_FillRect(surf, NULL, 2);
+    CHECK(SDL_UpdateWindowSurface(win) == 0, "resized frame");
+    check_display(surf, "resized frame", 0);
+
+    /* two strips that move, so no later copy hides a missed row */
+    for (i = 0; i < 10; ++i) {
+        update_box(win, surf, &r, 0, 4 + 5 * (i / 2) + 50 * (i % 2), 320);
+        check_display(surf, "strip", i);
+    }
+
+    if (!async) {
+        return;
+    }
+    /* Boxes queued behind a pending flip: a few, then more than the driver
+     * remembers. The two flips after each batch reach the other pages. */
+    for (n = 0; n < 2; ++n) {
+        const int count = n ? 21 : 4;
+        for (i = 0; i < count; ++i) {
+            update_box(win, surf, &r, i * 14, 90 + 20 * n + 3 * i, 4);
+        }
+        SDL_zero(r);
+        check_display(surf, "queued boxes", count);
+        for (i = 0; i < 2; ++i) {
+            update_box(win, surf, &r, 300, 180 + 6 * n + 3 * i, 4);
+            check_display(surf, "flip after queued boxes", count);
+        }
+    }
+}
+
 /* The display in a window: 16-bit pixels from an 8-bit and from a 32-bit framebuffer. */
 static void windowed_test(SDL_Window *win)
 {
@@ -346,6 +440,7 @@ int aar_main(int argc, char **argv)
             }
         }
     }
+    pages_test(win, async);
     CHECK(AARSDL_SetWindowFramebufferFormat(win, 0) == 0, "back to 32-bit");
     surf = SDL_GetWindowSurface(win);
     CHECK(surf && SDL_BYTESPERPIXEL(surf->format->format) == 4, "32-bit surface again");
